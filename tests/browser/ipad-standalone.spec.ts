@@ -8,6 +8,7 @@ test('iPad standalone reserves the top status bar and uses the recovered bottom 
  await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true,configurable:true}));
  await boot(page,false);
  await expect(page.locator('html')).toHaveClass(/ios-standalone/);
+ await expect(page.locator('meta[name="apple-mobile-web-app-status-bar-style"]')).toHaveAttribute('content','default');
  // Compare with the historical 48px bottom gap. The new top clearance also
  // applies when the test browser reports a zero safe-area inset.
  await page.addStyleTag({content:'html.ipad-qa-before .combat-mode .main-shell{position:static;height:calc(100lvh - 48px);padding-bottom:0}html.ipad-qa-before .combat-mode .compact-dashboard{grid-template-columns:188px minmax(0,1fr) 156px}html.ipad-qa-before .combat-mode .angle-instrument{width:94px;height:94px}'});
@@ -42,26 +43,27 @@ test('iPad standalone reserves the top status bar and uses the recovered bottom 
   await page.screenshot({path:`QA/v5.1.5-ipad-battle-${browserName}.png`,scale:'css'});writeFileSync(`QA/v5.1.5-ipad-geometry-${browserName}.json`,JSON.stringify(result,null,2)+'\n');}
 });
 
-test('an installed iPad keeps the four-seat HUD and dashboard visible when the system reduces the window',async({page})=>{
+test('an installed iPad reclaims the duplicate bottom inset without clipping the four-seat dashboard',async({page})=>{
  await page.addInitScript(()=>{
   Object.defineProperty(navigator,'standalone',{value:true});
   const viewport=window.visualViewport!;
-  let height=innerHeight-40;
+  let height=innerHeight-32;
   Object.defineProperty(viewport,'height',{get:()=>height});
   Object.assign(window,{setVisibleHeight:(next:number,event:'resize'|'pageshow')=>{
    height=next;(event==='resize'?viewport:window).dispatchEvent(new Event(event));
   }});
  });
  await boot(page,false);
- // Simulate a system inset already partly or fully excluded from visualViewport.
- await page.addStyleTag({content:'.ios-standalone{--tablet-safe-bottom:20px}'});
+ // iPadOS 26.2 reports 802px for both the fixed layout and visual viewport,
+ // with 834px for 100lvh. The 20px inset is already beyond the visible edge.
+ await page.addStyleTag({content:'.ios-standalone{--tablet-safe-bottom:20px}.ios-standalone .combat-mode #app{height:var(--standalone-visible-bottom);transform:translateZ(0)}'});
  await page.evaluate(()=>{
   const q=(window as any).__qa,config=q.game.config;
   q.newMatch({...config,slots:config.slots.map((slot:any)=>({...slot,enabled:true}))},true);
  });
  const deck=page.locator('.compact-dashboard'),field=page.locator('#battlefield');
  const bottom=async()=>{const box=(await deck.boundingBox())!;return box.y+box.height;};
- await expect.poll(bottom).toBe(794);
+ await expect.poll(bottom).toBe(802);
  const deckHeight=(await deck.boundingBox())!.height,shortHeight=(await field.boundingBox())!.height;
  const renderHeight=()=>field.evaluate(canvas=>(canvas as HTMLCanvasElement).height);
  const shortRenderHeight=await renderHeight();
@@ -70,20 +72,20 @@ test('an installed iPad keeps the four-seat HUD and dashboard visible when the s
  for(const portrait of await portraits.all())expect((await portrait.boundingBox())!.y).toBeGreaterThanOrEqual(40);
  for(const control of ['#aim-pad','#skip-button','#exit-match','#fire-button']){
   const box=(await page.locator(control).boundingBox())!;
-  expect(box.y+box.height).toBeLessThanOrEqual(794);
+  expect(box.y+box.height).toBeLessThanOrEqual(802);
  }
  await expect(page.locator('#angle-up')).toBeEnabled();
  await page.locator('#angle-up').tap();
 
  await page.evaluate(()=>(window as any).setVisibleHeight(824,'resize'));
  await expect.poll(bottom).toBe(814); // The inset now limits the window.
- expect((await field.boundingBox())!.height).toBe(shortHeight+20);
+ expect((await field.boundingBox())!.height).toBe(shortHeight+12);
  expect((await deck.boundingBox())!.height).toBe(deckHeight);
  await expect.poll(renderHeight).toBeGreaterThan(shortRenderHeight);
 
  await page.evaluate(()=>(window as any).setVisibleHeight(774,'pageshow'));
  await expect.poll(bottom).toBe(774); // Resumed from a different system window size.
- expect((await field.boundingBox())!.height).toBe(shortHeight-20);
+ expect((await field.boundingBox())!.height).toBe(shortHeight-28);
  expect((await deck.boundingBox())!.height).toBe(deckHeight);
  await expect.poll(renderHeight).toBeLessThan(shortRenderHeight);
 });

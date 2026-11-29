@@ -1,6 +1,6 @@
 export const RELEASE_NOTES=[
- '修复从 iPad 主屏幕打开游戏时，横屏仪表盘底部可能被截断的问题。',
- '为 iPad 状态栏留出空间，避免磨砂覆盖主页标题和战斗头像。',
+ '修复 iPad 主屏幕安装版横屏对局的底部留白，腾出的高度全部给战场，仪表盘保持原高。',
+ '旧图标更新后若仍有白带，请先导出录像，再用新版重新添加主屏幕图标。',
 ];
 export function readRelease(value:any):{version:string;notes:string[]}|null{
  if(typeof value?.version!=='string'||!/^v?\d+\.\d+\.\d+$/.test(value.version))return null;
