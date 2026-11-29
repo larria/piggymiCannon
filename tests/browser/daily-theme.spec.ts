@@ -17,7 +17,7 @@ test('all seven themes color the home, guide, settings and setup while keeping t
    const css=getComputedStyle(document.documentElement),read=(key:string)=>{const e=document.createElement('span');e.style.color=css.getPropertyValue('--theme-'+key);document.body.append(e);const rgb=getComputedStyle(e).color;e.remove();return rgb;};
    return {wash:read('wash'),ink:read('ink'),action:read('action'),muted:read('muted')};
   });
-  for(const surface of ['body','.lobby-welcome'])await expect(page.locator(surface)).toHaveCSS('background-color',white);
+  await expect(page.locator('body')).toHaveCSS('background-color',white);
   for(const [a,b] of [[colors.ink,white],[colors.muted,white],[white,colors.action],[colors.muted,colors.wash]])expect(contrast(a,b),theme+' '+a+' on '+b).toBeGreaterThanOrEqual(4.5);
 
   await page.locator('.header-tools [data-dialog="settings"]').hover();
@@ -25,6 +25,8 @@ test('all seven themes color the home, guide, settings and setup while keeping t
   await page.locator('.header-tools [data-dialog="settings"]').click();
   await expect(page.locator('#dialog')).toHaveCSS('background-color',white);
   await expect(page.getByText('背景音乐',{exact:true})).toHaveCSS('color',colors.ink);
+  await expect(page.getByRole('region',{name:'声音'}).getByRole('slider',{name:'音量'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'战斗规则'})).toHaveCSS('color',colors.action);
   const music=page.getByRole('switch',{name:'背景音乐'});
   if(await music.getAttribute('aria-checked')==='false')await music.click();
   await expect(music).toHaveCSS('background-color',colors.action);

@@ -593,7 +593,27 @@ function showDialog(type:string) {
     content.innerHTML=`<span class="eyebrow">战场里的那些瞬间</span><h2>作战记录。</h2><p class="dialog-intro">最近 24 条事件 · 当前第 ${game.round} 轮</p><ol class="battle-log">${game.log.length?game.log.map((line,i)=>`<li><span>${String(game.log.length-i).padStart(2,'0')}</span>${colorNames(line)}</li>`).join(''):'<li>战场很安静。第一发炮弹会写下故事。</li>'}</ol><button class="button button-dark dialog-primary" data-action="close">返回对局 ${icon('arrow')}</button>`;
   } else {
     dialog.classList.add('settings-dialog');
-    content.innerHTML=`<span class="eyebrow">照你喜欢的来</span><h2>一点小设置。</h2><p class="dialog-intro">音乐陪着玩，音效帮着瞄。两种声音可以分别开关。</p><div class="settings-row"><div><strong>游戏音效</strong><p>点击、履带、蓄力、炮火与爆炸</p></div><button id="effects-toggle" class="toggle ${audio.soundEnabled?'on':''}" role="switch" aria-checked="${audio.soundEnabled}" aria-label="游戏音效"><span></span></button></div><div class="settings-row"><div><strong>背景音乐</strong><p>随实际地图切换，大厅与结算各有配乐</p></div><button id="music-toggle" class="toggle ${audio.musicEnabled?'on':''}" role="switch" aria-checked="${audio.musicEnabled}" aria-label="背景音乐"><span></span></button></div><div class="combat-settings">${[['selfDamage','自伤','允许自己的爆炸波及自身（友伤开启时也可自伤）'],['friendlyFire','友方伤害','开启后可伤到自己与队友，恢复弹也能治疗敌方'],['fallDamage','坠落伤害','关闭时落地不扣血；掉穿底边仍出局'],['powerAssist','显示蓄力辅助','停稳30毫秒后显示可命中敌方的力度范围，颜色越深越接近正中'],['tankBlocking','坦克相互阻挡','开启后坦克不能互相穿过；不影响炮弹命中'],['allowDragon','允许直接选择暴龙','不改变随机上阵的 1/10 概率']].map(([key,name,sub])=>`<div class="settings-row"><div><strong>${name}</strong><p>${sub}</p></div><button data-setting="${key}" class="toggle ${config[key as keyof Config]?'on':''}" role="switch" aria-checked="${!!config[key as keyof Config]}" aria-label="${name}"><span></span></button></div>`).join('')}</div><label class="form-label" for="volume">音量 <span id="volume-percent">${Math.round(audio.volume*100)}%</span></label><input id="volume" type="range" min="0" max="100" value="${Math.round(audio.volume*100)}"/><div class="snapshot-controls"><span id="snapshot-copy-status" class="snapshot-copy-status" role="status"></span><button type="button" id="repair-assets" class="snapshot-copy">修复素材</button><button type="button" id="copy-battle-snapshot" class="snapshot-copy">复制本局快照</button></div>${progressMarkup("repair-progress","素材修复")}<button class="button button-dark dialog-primary" data-action="close">设置好了 ${icon('check')}</button>`;
+    const volumePercent=Math.round(audio.volume*100);
+    content.innerHTML=`
+      <h2>一点小设置。</h2>
+      <p class="dialog-intro">音乐陪着玩，音效帮着瞄。两种声音可以分别开关。</p>
+      <section class="settings-section" aria-labelledby="settings-audio-title">
+        <h3 id="settings-audio-title">声音</h3>
+        <div class="settings-options">
+          <div class="settings-row"><div><strong>游戏音效</strong><p>点击、履带、蓄力、炮火与爆炸</p></div><button id="effects-toggle" class="toggle ${audio.soundEnabled?'on':''}" role="switch" aria-checked="${audio.soundEnabled}" aria-label="游戏音效"><span></span></button></div>
+          <div class="settings-row"><div><strong>背景音乐</strong><p>地图、大厅与结算各有配乐</p></div><button id="music-toggle" class="toggle ${audio.musicEnabled?'on':''}" role="switch" aria-checked="${audio.musicEnabled}" aria-label="背景音乐"><span></span></button></div>
+        </div>
+        <div class="settings-volume">
+          <label for="volume">音量</label><input id="volume" type="range" min="0" max="100" value="${volumePercent}" style="--range-fill:${volumePercent}%"/><span id="volume-percent" aria-hidden="true">${volumePercent}%</span>
+        </div>
+      </section>
+      <section class="settings-section" aria-labelledby="settings-battle-title">
+        <h3 id="settings-battle-title">战斗规则</h3>
+        <div class="settings-options">${[['selfDamage','自伤','允许自己的爆炸波及自身（友伤开启时也可自伤）'],['friendlyFire','友方伤害','开启后可伤到自己与队友，恢复弹也能治疗敌方'],['fallDamage','坠落伤害','关闭时落地不扣血；掉穿底边仍出局'],['powerAssist','显示蓄力辅助','停稳30毫秒后显示可命中敌方的力度范围，颜色越深越接近正中'],['tankBlocking','坦克相互阻挡','开启后坦克不能互相穿过；不影响炮弹命中'],['allowDragon','允许直接选择暴龙','不改变随机上阵的 1/10 概率']].map(([key,name,sub])=>`<div class="settings-row"><div><strong>${name}</strong><p>${sub}</p></div><button data-setting="${key}" class="toggle ${config[key as keyof Config]?'on':''}" role="switch" aria-checked="${!!config[key as keyof Config]}" aria-label="${name}"><span></span></button></div>`).join('')}</div>
+      </section>
+      <div class="snapshot-controls"><span id="snapshot-copy-status" class="snapshot-copy-status" role="status"></span><button type="button" id="repair-assets" class="snapshot-copy">修复素材</button><button type="button" id="copy-battle-snapshot" class="snapshot-copy">复制本局快照</button></div>
+      ${progressMarkup("repair-progress","素材修复")}
+      <button class="button button-dark dialog-primary" data-action="close">设置好了 ${icon('check')}</button>`;
     $('#copy-battle-snapshot').addEventListener('click',copyBattleSnapshot);
     $('#repair-assets').addEventListener('click',async()=>{
       const button=$<HTMLButtonElement>('#repair-assets');button.disabled=true;button.textContent='修复中…';const progress=$('#repair-progress');showProgress(progress,null,'正在检查素材');
@@ -604,7 +624,14 @@ function showDialog(type:string) {
     $('#effects-toggle').addEventListener('click',()=>{audio.unlock();audio.setSoundEnabled(!audio.soundEnabled);$('#effects-toggle').classList.toggle('on',audio.soundEnabled);$('#effects-toggle').setAttribute('aria-checked',String(audio.soundEnabled));updateSound();persistSettings();});
     $('#music-toggle').addEventListener('click',()=>{audio.unlock();audio.setMusicEnabled(!audio.musicEnabled);$('#music-toggle').classList.toggle('on',audio.musicEnabled);$('#music-toggle').setAttribute('aria-checked',String(audio.musicEnabled));updateSound();persistSettings();});
     content.querySelectorAll<HTMLButtonElement>('[data-setting]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.setting as 'selfDamage'|'friendlyFire'|'allowDragon'|'fallDamage'|'powerAssist'|'tankBlocking';config[key]=!config[key];game.setBattleRule(key,!!config[key]);b.classList.toggle('on',!!config[key]);b.setAttribute('aria-checked',String(!!config[key]));persistSettings();}));
-    $('#volume').addEventListener('input',e=>{audio.setVolume(Number((e.target as HTMLInputElement).value)/100);$('#volume-percent').textContent=`${Math.round(audio.volume*100)}%`;persistSettings();});
+    const volume=$<HTMLInputElement>('#volume');
+    volume.addEventListener('input',()=>{
+      audio.setVolume(volume.valueAsNumber/100);
+      const percent=`${Math.round(audio.volume*100)}%`;
+      volume.style.setProperty('--range-fill',percent);
+      $('#volume-percent').textContent=percent;
+      persistSettings();
+    });
   }
   if(!dialog.open) dialog.showModal();paintProjectilePreviews(dialog);
   if(type==='log'||type==='settings'){

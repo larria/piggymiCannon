@@ -1,6 +1,6 @@
 export const RELEASE_NOTES=[
- '修复 iPad 主屏幕安装版横屏对局的底部留白，腾出的高度全部给战场，仪表盘保持原高。',
- '旧图标更新后若仍有白带，请先导出录像，再用新版重新添加主屏幕图标。',
+ '设置菜单重新分组，去掉背景音乐下方重复的分隔线，音量移到声音设置中。',
+ '加载页换上手绘的炮弹与丘陵，保留四位炮手的头像互动。',
 ];
 export function readRelease(value:any):{version:string;notes:string[]}|null{
  if(typeof value?.version!=='string'||!/^v?\d+\.\d+\.\d+$/.test(value.version))return null;
