@@ -3,6 +3,7 @@ export const BATTLE_ZOOM=1;
 export const BATTLE_VIEW_WIDTH=1280;
 const clamp=(v:number,min:number,max:number)=>Math.max(min,Math.min(max,v));
 type Point={x:number;y:number;id?:number};
+export type ShotFocus={point:Point;velocity?:Point};
 /** Presentation only: no game clock, RNG, terrain or aiming state. */
 export class BattleCamera {
   x=0;y=0;width=1280;height=600;manual:Point|null=null;
@@ -22,7 +23,7 @@ export class BattleCamera {
     if(this.tour)this.tour.from=shift(this.tour.from);
   }
   private boundX(x:number){return clamp(x,0,Math.max(0,this.worldWidth-this.width));}
-  private boundY(y:number){return clamp(y,-Math.max(this.worldHeight,this.height),Math.max(0,this.worldHeight-this.height));}
+  private boundY(y:number,tracking=false){return clamp(y,-Math.max(this.worldHeight*(tracking?2:1),this.height),Math.max(0,this.worldHeight-this.height));}
   target(x:number,y:number){return {x:this.boundX(x-this.width*.5),y:this.boundY(y-this.height*.5)};}
   get touring(){return this.tour!==null;}
   get tourPlayer(){return this.tour?.points[this.tour.index]?.id??null;}
@@ -33,7 +34,7 @@ export class BattleCamera {
   startTour(points:Point[],done:()=>void,reduced=false){this.tween=null;this.manual=null;this.tour={points,index:0,time:0,reduced,done,from:{x:this.x,y:this.y}};if(!points.length)this.finishTour();}
   finishTour(){const done=this.tour?.done;this.tour=null;this.follow();done?.();}
   reset(){this.tour=null;this.tween=null;this.manual=null;}
-  update(dt:number,auto:Point){
+  update(dt:number,auto:Point,shot?:ShotFocus){
     const tour=this.tour;
     if(tour){
       tour.time+=Math.max(0,dt);const target=this.target(tour.points[tour.index].x,tour.points[tour.index].y),travel=tour.reduced?0:.4;
@@ -41,8 +42,18 @@ export class BattleCamera {
       if(tour.time>=travel+.55){tour.index++;tour.time=0;tour.from={x:this.x,y:this.y};if(tour.index===tour.points.length)this.finishTour();}return;
     }
     if(this.tween){const t=this.tween;t.time+=Math.max(0,dt);const p=clamp(t.time/t.duration,0,1),e=p*p*(3-2*p);this.x=t.from.x+(t.to.x-t.from.x)*e;this.y=t.from.y+(t.to.y-t.from.y)*e;if(p===1)this.tween=null;return;}
-    const target=this.manual??{x:this.boundX(auto.x),y:this.boundY(auto.y)},p=Math.min(1,Math.max(0,dt)*5);
+    const tracking=!!shot&&!this.manual&&dt>0;
+    const lead=(velocity:number,span:number)=>clamp(velocity*.11,-span*.23,span*.23);
+    const target=this.manual??(tracking?{x:this.boundX(auto.x+lead(shot.velocity?.x??0,this.width)),y:this.boundY(auto.y+lead(shot.velocity?.y??0,this.height),true)}:{x:this.boundX(auto.x),y:this.boundY(auto.y)});
+    const p=tracking?1-Math.exp(-dt*12):Math.min(1,Math.max(0,dt)*5);
     this.x+=(target.x-this.x)*p;this.y+=(target.y-this.y)*p;
+    if(tracking){
+      // A narrow viewport or a new round far from the last one can outrun
+      // even the faster easing. Reserve room for the shell and its first blast.
+      const {x,y}=shot.point,mx=this.width*.16,my=this.height*.19;
+      this.x=this.boundX(clamp(this.x,x-this.width+mx,x-mx));
+      this.y=this.boundY(clamp(this.y,y-this.height+my,y-my),true);
+    }
   }
 }
 

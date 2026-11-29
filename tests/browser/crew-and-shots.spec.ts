@@ -160,6 +160,31 @@ test('idle routines change every pilot, tears persist after a hit and a long fal
  expect(results.shock).toBe(true);
 });
 
+test('a low-damage finishing blow visibly changes both surviving teammates’ expressions',async({page})=>{
+ await boot(page);
+ const result=await page.evaluate(()=>{
+  const q=(window as any).__qa;
+  q.newMatch({...q.game.config,slots:q.game.config.slots.map((s:any,i:number)=>({...s,enabled:true,team:i%2,controller:'human',vehicle:'cannon'})),fog:false,fireLine:false},true);
+  const {game:g,renderer:r}=(window as any).__qa,[attacker,target,ally,opposingAlly]=g.tanks;
+  const c=document.createElement('canvas');c.width=220;c.height=170;
+  const ctx=c.getContext('2d')!,original=r.ctx;
+  const sample=(t:any)=>{
+   ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height);
+   ctx.translate(110-t.x,125-t.y);r.labelRects=[];r.portraitHits=[];
+   r.ctx=ctx;try{r.tank(t);}finally{r.ctx=original;}
+   let hash=0;for(const b of ctx.getImageData(50,35,120,95).data)hash=(Math.imul(hash,31)+b)>>>0;return hash;
+  };
+  target.hp=8;g.elapsed=2;r.time=2;
+  const before=[sample(ally),sample(opposingAlly)];
+  g.damage(target,8,attacker.id,false,'graze',undefined,{cause:'graze',weapon:'cannon-normal'});
+  g.elapsed+=.24;
+  return {cheerAge:g.crewCheerAge(ally.id),shockAge:g.crewShockAge(opposingAlly.id),alive:ally.hp>0&&opposingAlly.hp>0,allyChanged:before[0]!==sample(ally),opposingChanged:before[1]!==sample(opposingAlly)};
+ });
+ expect(result).toMatchObject({alive:true,allyChanged:true,opposingChanged:true});
+ expect(result.cheerAge).toBeCloseTo(.24);
+ expect(result.shockAge).toBeCloseTo(.24);
+});
+
 test('keyboard short taps only turn, a held key drives after turning, and touch still moves immediately',async({page})=>{
  await boot(page,true,'coast');
  await page.evaluate(()=>{

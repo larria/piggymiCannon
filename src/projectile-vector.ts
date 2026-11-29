@@ -1,7 +1,7 @@
 /** Hand-drawn vectors reviewed against 本机 ft2 目录/原版分析 horizontal frames.
  * One definition drives the battlefield, guide and animated SVG review page.
  * No bitmap references, hitboxes, damage scale or simulation timers live here. */
-type Part={d?:string;oval?:[number,number,number,number];fill:string;stroke?:string;width?:number;opacity?:number;motion?:'flame'|'pulse';orbit?:[number,number]};
+type Part={d?:string;oval?:[number,number,number,number];fill:string;stroke?:string;width?:number;opacity?:number;motion?:'flame'|'pulse'};
 const edge='#343e42',paper='#fff9e8';
 const p=(d:string,fill:string,stroke=edge,width=.8,motion?:Part['motion']):Part=>({d,fill,stroke,width,motion});
 const e=(x:number,y:number,rx:number,ry:number,fill:string,stroke=edge,width=.8,motion?:Part['motion']):Part=>({oval:[x,y,rx,ry],fill,stroke,width,motion});
@@ -86,8 +86,24 @@ function drawParts(c:CanvasRenderingContext2D,shape:string,phase:number,sections
  }
 }
 const rearCenters:Record<string,number>={'bowl-normal':-12,'bowl-special':-12,'crossbow-normal':-20,'crossbow-special':-20,'cannon-normal':-10,'cannon-special':-6,'beetle-normal':-10,'beetle-special':-8,'duke-normal':-15,'duke-special':-12,'mine-normal':-9,'mine-special':-7,'missile-normal':-14,'missile-special':-12,'multi-normal':-12,'multi-special':-9,'laser-normal':-11,'laser-special':-12,'water-normal':-15,'water-special':-11,'ion-normal':-6,'ion-special':-8,'sea-normal':-10,'sea-special':-5,'dragon-normal':-13,'dragon-special':-10};
-function boostParts(shape:string,time:number,sections=4):Part[]{const rear=shape==='missile-normal'?2-Math.max(1,sections)*4:rearCenters[shape]??-10;return Array.from({length:3},(_,i)=>{const a=time*8+i*Math.PI*2/3,x=rear-3-i*3,y=Math.sin(a)*5;const points=Array.from({length:10},(_,j)=>{const b=-Math.PI/2+j*Math.PI/5,r=j%2?1.3:2.9;return `${Math.cos(b)*r},${Math.sin(b)*r}`;});return {...p('M'+points.join(' L')+'Z',i%2?'#edb663':'#f7d788','#a67d42',.45),orbit:[x,y] as [number,number]};});}
-export function paintBoostStars(c:CanvasRenderingContext2D,shape:string,time:number,sections=4){for(const part of boostParts(shape,time,sections)){c.save();c.translate(...part.orbit!);c.fillStyle=part.fill;c.strokeStyle=part.stroke!;c.lineWidth=part.width!;const path=pathCache.get(part.d!)??new Path2D(part.d!);pathCache.set(part.d!,path);c.fill(path);c.stroke(path);c.restore();}}
+const boostStar='M0 -6 L1.62 -2.23 5.71 -1.85 2.62 .85 3.53 4.85 0 2.75 -3.53 4.85 -2.62 .85 -5.71 -1.85 -1.62 -2.23 Z';
+const boostGlint='M0 -3.3 L.85 -1.24 3.25 -.88 1.37 .68 1.9 2.75 0 1.48 Z';
+const boostEdge='#633929',boostLight='#fff7d5';
+const boostFill=(i:number)=>i%2?'#ffaf47':'#ffdf71';
+function sparkPath(d:string){let path=pathCache.get(d);if(!path){path=new Path2D(d);pathCache.set(d,path);}return path;}
+export function paintBoostStar(c:CanvasRenderingContext2D,x:number,y:number,scale:number,index:number){
+ c.save();c.translate(x,y);c.scale(scale,scale);c.lineJoin='round';
+ const path=sparkPath(boostStar);c.fillStyle=boostFill(index);c.fill(path);c.strokeStyle=boostEdge;c.lineWidth=1.1;c.stroke(path);
+ c.fillStyle=boostLight;c.fill(sparkPath(boostGlint));c.restore();
+}
+const orbitX=(rear:number,i:number)=>rear-6-i*7;
+const orbitY=(time:number,i:number)=>Math.sin(time*8+i*Math.PI*2/3)*8;
+const orbitScale=(i:number)=>1-i*.14;
+function boostRear(shape:string,sections:number){return shape==='missile-normal'?2-Math.max(1,sections)*4:rearCenters[shape]??-10;}
+export function paintBoostStars(c:CanvasRenderingContext2D,shape:string,time:number,sections=4){
+ const rear=boostRear(shape,sections);
+ for(let i=0;i<3;i++)paintBoostStar(c,orbitX(rear,i),orbitY(time,i),orbitScale(i),i);
+}
 function atlas(shape:string,sections=4){sections=shape==='missile-normal'?Math.max(1,Math.min(4,Math.floor(sections)||4)):4;const key=shape+':'+sections,old=atlases.get(key);if(old)return old;if(!PROJECTILE_VECTORS[shape])return;
  const frames=phases.map(phase=>{const canvas=document.createElement('canvas');canvas.width=WIDTH*SCALE;canvas.height=HEIGHT*SCALE;const c=canvas.getContext('2d')!;c.scale(SCALE,SCALE);c.translate(WIDTH/2,HEIGHT/2);drawParts(c,shape,phase,sections);return canvas;});atlases.set(key,frames);return frames;
 }
@@ -99,5 +115,8 @@ export function projectileSvg(shape:string,animated=true,sections=4,phase=0,boos
  const markup=(parts(shape,sections)??[]).map(part=>{const body=part.d?`<path d="${part.d}"/>`:`<ellipse cx="${part.oval![0]}" cy="${part.oval![1]}" rx="${part.oval![2]}" ry="${part.oval![3]}"/>`;
  const animation=animated&&part.motion?(part.motion==='flame'?`<animateTransform attributeName="transform" type="scale" values=".82 .84;1 1;.88 .92;.82 .84" dur="${PERIOD}s" repeatCount="indefinite"/>`:`<animate attributeName="opacity" values=".72;1;.72" dur="${PERIOD}s" repeatCount="indefinite"/>`):'';
  return `<g fill="${part.fill}" stroke="${part.stroke??edge}" stroke-width="${part.width??.8}" opacity="${opacity(part,phase)}"${!animated&&part.motion==='flame'?` transform="scale(${.82+phase*.18} ${.84+Math.sin(phase*Math.PI)*.16})"`:''}>${body}${animation}</g>`;
- }).join('');const stars=boosted?boostParts(shape,phase,sections).map((part,i)=>`<g fill="${part.fill}" stroke="${part.stroke}" stroke-width="${part.width}" transform="translate(${part.orbit!.join(' ')})"><path d="${part.d}"/>${animated?`<animateTransform attributeName="transform" type="translate" values="${part.orbit![0]} -5;${part.orbit![0]} 5;${part.orbit![0]} -5" dur=".8s" begin="-${i*.26}s" repeatCount="indefinite"/>`:''}</g>`).join(''):'';return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-52 -32 104 64" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">${markup}${stars}</svg>`;
+ }).join('');const stars=boosted?Array.from({length:3},(_,i)=>{
+  const x=orbitX(boostRear(shape,sections),i),y=orbitY(phase,i);
+  return `<g transform="translate(${x} ${y})"><g transform="scale(${orbitScale(i)})"><path d="${boostStar}" fill="${boostFill(i)}" stroke="${boostEdge}" stroke-width="1.1"/><path d="${boostGlint}" fill="${boostLight}"/></g>${animated?`<animateTransform attributeName="transform" type="translate" values="${x} -8;${x} 8;${x} -8" dur=".8s" begin="-${i*.26}s" repeatCount="indefinite"/>`:''}</g>`;
+ }).join(''):'';return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-52 -32 104 64" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img">${markup}${stars}</svg>`;
 }

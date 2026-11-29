@@ -15,13 +15,13 @@ import type {TerrainChange} from './terrain';
 import {paintSkipRing,paintTurnMarker,SKIP_RING_Y,TURN_MARKER_Y} from './turn-marker';
 import {loadBattleSprites,paintBattleSprite,battleSpriteRevision} from './battle-sprites';
 import type {PixiStage} from './pixi-stage';
-import {BattleCamera,BATTLE_ZOOM,BATTLE_VIEW_WIDTH,lowestFlightFocus} from './camera';
+import {BattleCamera,BATTLE_ZOOM,BATTLE_VIEW_WIDTH,lowestProjectile,type ShotFocus} from './camera';
 import {supplyCameraTarget} from './supply-camera';
 import {boundedBattleZoom} from './battle-zoom';
-import { Game, WORLD_W, WORLD_H, clamp, makeRng, type Tank,type Crate } from './engine';
+import { Game, FLIGHT_SPEED, WORLD_W, WORLD_H, clamp, makeRng, type Tank,type Crate } from './engine';
 import { weaponById,weaponHasTrail,MODERN_TRAIL_ALPHA,MODERN_TRAIL_WIDTH } from './catalog';
 import {projectileBattleScale,projectileRearExtent} from './projectile-art';
-import {warmProjectileVectors,paintBoostStars} from './projectile-vector';
+import {warmProjectileVectors,paintBoostStar,paintBoostStars} from './projectile-vector';
 import { breathingPose } from './feedback';
 import {isRaging} from './health';
 import {defeatedPig,victoryConfetti} from './result-art';
@@ -101,7 +101,7 @@ export class Renderer {
   panBy(dx:number,dy:number){this.camera.pan(dx,dy);this.invalidate();}
   follow(recenter=true){
     this.camera.follow();
-    if(recenter){
+    if(recenter&&this.game.phase!=='flying'&&this.game.phase!=='resolving'){
       const g=this.game,supply=this.supplyView(),weather=g.weatherObservation?weatherCameraPoint(g.weatherObservation,g.active):null;
       const point=weather??(supply?{x:supply.x+this.viewWidth/2,y:supply.y+this.viewHeight/2}:g.visible(g.active)?g.active:null);
       if(point){this.camera.center(point.x,point.y,true);this.camera.manual=null;}
@@ -480,17 +480,30 @@ export class Renderer {
     const publicPoint=observed&&!g.visible(observed)?null:g.observation?.point;
     const landed=inFlight?publicPoint:null;
     if(landed&&(!this.flightFloor||landed.y>this.flightFloor.y))this.flightFloor={...landed};
-    const lowest=inFlight?lowestFlightFocus(g.projectiles,this.flightFloor):null;
-    if(lowest){targetX=lowest.x-this.viewWidth*.5;camera=lowest.y-this.viewHeight*.5;}
+    const lowest=inFlight?lowestProjectile(g.projectiles):null;
+    const lastBlast=g.blasts.at(-1),freshBlast=lastBlast&&lastBlast.maxLife-lastBlast.life<.18?lastBlast:null;
+    let shot:ShotFocus|undefined;
+    const track=(point:ShotFocus['point'],velocity?:ShotFocus['velocity'])=>{
+      shot={point,velocity};targetX=point.x-this.viewWidth*.5;camera=point.y-this.viewHeight*.5;
+    };
+    if(lowest){
+      const speed=FLIGHT_SPEED*g.motionScale;
+      track(lowest,this.reducedMotion?undefined:{x:lowest.vx*speed,y:lowest.vy*speed});
+    }else if(inFlight){
+      const point=freshBlast??this.flightFloor;if(point)track(point);
+    }
     if(supply){camera=supply.y;targetX=supply.x;}
     if(g.phase==='resolving'&&g.observation){
       const falling=g.tanks.find(t=>t.hp>0&&t.fallVelocity>0&&g.visible(t)),t=falling??(observed&&g.visible(observed)?observed:null),point=t?(t.defeat??t):publicPoint;
       if(point){targetX=point.x-this.viewWidth*.5;camera=point.y-this.viewHeight*.5;}
       else {targetX=this.offsetX;camera=this.offsetY;}
     }
-    if(actorVisible&&actor.parachute&&(g.phase==='flying'||g.phase==='resolving')){targetX=actor.x-this.viewWidth*.5;camera=actor.y-70*g.motionScale-this.viewHeight*.5;}
-    if(g.weatherObservation){const point=weatherCameraPoint(g.weatherObservation,actor);targetX=point.x-this.viewWidth*.5;camera=point.y-this.viewHeight*.5;}
-    this.camera.update(g.paused&&!this.touring&&!this.camera.manual?0:dt,{x:targetX,y:camera});
+    // An older hit/fall may still have priority in g.observation. Show the new
+    // blast immediately, then return to the existing hit or fall observation.
+    if(g.phase==='resolving'&&freshBlast)track(freshBlast);
+    if(actorVisible&&actor.parachute&&(g.phase==='flying'||g.phase==='resolving')){shot=undefined;targetX=actor.x-this.viewWidth*.5;camera=actor.y-70*g.motionScale-this.viewHeight*.5;}
+    if(g.weatherObservation){shot=undefined;const point=weatherCameraPoint(g.weatherObservation,actor);targetX=point.x-this.viewWidth*.5;camera=point.y-this.viewHeight*.5;}
+    this.camera.update(g.paused&&!this.touring&&!this.camera.manual?0:dt,{x:targetX,y:camera},shot);
     ctx.save();ctx.clearRect(0,0,this.viewWidth,this.viewHeight);
     const shakeX=g.shake>0?Math.sin(this.time*88)*g.shake:0,shakeY=g.shake>0?Math.cos(this.time*69)*g.shake*.5:0;
     ctx.translate(shakeX,shakeY);this.rebuildStaticTerrain();
@@ -533,7 +546,11 @@ export class Renderer {
     for(const p of g.projectiles) {
       if(p.delay>0) continue;
       if(!vectorProjectiles(g.gameVersion)&&!p.fireBoosted&&!p.transfer&&weaponHasTrail(p.weapon,g.gameVersion)&&p.trail.length>1){ctx.save();const first=p.trail[0],last=p.trail[p.trail.length-1],weapon=weaponById(p.weapon),color=weapon.color,rear=projectileRearExtent(weapon.shape??p.weapon,4-p.penetrations)*shotArtScale,angle=Math.atan2(p.vy,p.vx);ctx.translate(-Math.cos(angle)*rear,-Math.sin(angle)*rear);const fade=ctx.createLinearGradient(first.x,first.y,last.x,last.y);fade.addColorStop(0,color+'00');fade.addColorStop(1,color);ctx.strokeStyle=fade;ctx.globalAlpha=MODERN_TRAIL_ALPHA;ctx.lineWidth=MODERN_TRAIL_WIDTH*shotArtScale;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();p.trail.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();ctx.restore();}
-      if(p.fireBoosted){ctx.save();p.trail.filter((_,i)=>i%6===0).forEach((q,i)=>{ctx.globalAlpha=.3+i/10;ctx.translate(q.x,q.y);ctx.fillStyle=i%2?'#e8a958':'#fae5a1';ctx.strokeStyle='#b27939';ctx.lineWidth=.6*shotArtScale;ctx.beginPath();for(let j=0;j<10;j++){const a=-Math.PI/2+j*Math.PI/5,r=(j%2?2.6:6)*shotArtScale;const x=Math.cos(a)*r,y=Math.sin(a)*r;j?ctx.lineTo(x,y):ctx.moveTo(x,y);}ctx.closePath();ctx.fill();ctx.stroke();ctx.translate(-q.x,-q.y);});ctx.restore();}
+      if(p.fireBoosted){ctx.save();let previous:{x:number;y:number}=p;for(let i=p.trail.length-1;i>=0;i-=6){
+        const q=p.trail[i],weight=(i+1)/p.trail.length;
+        if(Math.hypot(q.x-previous.x,q.y-previous.y)<16*shotArtScale)continue;
+        ctx.globalAlpha=.27+weight*.58;paintBoostStar(ctx,q.x,q.y,shotArtScale*(.87+weight*.78),i/6|0);previous=q;
+      }ctx.restore();}
       ctx.save();ctx.translate(p.x,p.y);
       if(largerProjectiles&&isWaterShell(p.weapon)&&!p.healing&&!p.transfer){
         const {halfWidth,height}=waterFlightSize(p.weapon,g.gameVersion,p.digBoost);
@@ -541,7 +558,7 @@ export class Renderer {
         ctx.restore();continue;
       }
       ctx.rotate(Math.atan2(p.vy,p.vx));
-      const weapon=weaponById(p.weapon),shape=p.healing?'medical':p.transfer?'transfer':weapon.shape??p.weapon;ctx.save();const size=projectileBattleScale(p.healing?'cannon-normal':shape,g.gameVersion);ctx.scale(size,size);projectileArt(ctx,shape,p.healing?'#8bb977':p.transfer?'#63adbd':weapon.color,this.time+p.phase,4-p.penetrations);if(p.fireBoosted)paintBoostStars(ctx,shape,this.time+p.phase,4-p.penetrations);ctx.restore();
+      const weapon=weaponById(p.weapon),shape=p.healing?'medical':p.transfer?'transfer':weapon.shape??p.weapon;ctx.save();const size=projectileBattleScale(p.healing?'cannon-normal':shape,g.gameVersion);ctx.scale(size,size);projectileArt(ctx,shape,p.healing?'#8bb977':p.transfer?'#63adbd':weapon.color,this.time+p.phase,4-p.penetrations);if(p.fireBoosted)paintBoostStars(ctx,shape,(this.reducedMotion?0:this.time)+p.phase,4-p.penetrations);ctx.restore();
       if(p.healing){const cross=shotArtScale*(largerProjectiles?1.24:1);ctx.save();ctx.scale(cross,cross);ctx.fillStyle='#fff8e8';ctx.fillRect(-1.5,-5,3,10);ctx.fillRect(-5,-1.5,10,3);ctx.restore();}
       if(p.homing) {ctx.strokeStyle='#bddce3';ctx.lineWidth=2*shotArtScale;ctx.beginPath();ctx.arc(0,0,11*shotArtScale,0,Math.PI*2);ctx.stroke();}ctx.restore();
       if(p.homing&&(!fog||p.lockTarget!==null&&g.tanks[p.lockTarget]&&g.visible(g.tanks[p.lockTarget]))&&this.visibleAt(p.lockX)) {ctx.save();ctx.strokeStyle='#d6efdfb0';ctx.lineWidth=1.5;ctx.setLineDash([4,6]);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.lockX,p.lockY);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(p.lockX,p.lockY,15+Math.sin(p.lockAge*12)*4,0,7);ctx.stroke();ctx.beginPath();ctx.moveTo(p.lockX-23,p.lockY);ctx.lineTo(p.lockX-13,p.lockY);ctx.moveTo(p.lockX+13,p.lockY);ctx.lineTo(p.lockX+23,p.lockY);ctx.stroke();ctx.restore();}

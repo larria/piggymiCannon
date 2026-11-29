@@ -6,6 +6,7 @@ import {Terrain} from '../src/terrain';
 import {lowestProjectile} from '../src/camera';
 import {ReplayPlayer,ReplayRecorder} from '../src/replay';
 import {DOUBLE_SHOT_INTERVAL} from '../src/salvo';
+import {fixedAnglePredictor,predictAIImpact} from '../src/ai-planner';
 
 function ready(vehicle:'multi'|'missile',version='5.1.6'){
  const slots=defaultSlots();slots[0].vehicle=vehicle;slots[1].vehicle='cannon';slots[1].controller='human';
@@ -52,5 +53,40 @@ test('each Flyfire contact emits four real explosion cues on both a tank and bar
    const damage=game.battleSnapshot().events.filter(e=>e.type==='damage'&&e.data.target===1).map(e=>e.data.actual);
    assert.equal(damage.length,4);assert.ok(damage.every((n,i)=>n>0&&(i===0||n<damage[i-1])));
   }else assert.equal(target.hp,target.maxHP);
+ }
+});
+
+test('Meteor special can concentrate on a point-blank tap, but modest charge separates the nine shells',()=>{
+ const fire=(version:string,direction:number,power:number,distance:number)=>{
+  const g=ready('multi',version),[s,t]=g.tanks;
+  s.x=700;s.direction=direction;t.x=s.x+direction*distance;
+  g.selected='multi-special';g.setAim(45,power);
+  const predicted=[...fixedAnglePredictor(g,s,'multi-special')(power)];
+  assert.equal(predictAIImpact(g,s,'multi-special').x,predicted[4].x);
+  assert.ok(g.fire());
+  for(let i=0;i<700&&g.phase==='flying';i++)g.update(1/120);
+  const impacts=g.battleSnapshot().events.filter(e=>e.type==='impact');
+  assert.equal(impacts.length,9);
+  return {damage:t.maxHP-t.hp,direct:impacts.filter(e=>e.data.directTarget===t.id).length,predictedHits:predicted.filter(p=>p.hits.some(h=>h.direct&&h.body.tank.id===t.id)).length};
+ };
+ for(const dir of [-1,1]){
+  const tap=fire('6.0.7',dir,1,56);
+  assert.equal(tap.direct,9);assert.equal(tap.predictedHits,9);
+  const old=fire('6.0.6',dir,18,227),current=fire('6.0.7',dir,18,227);
+  assert.equal(old.direct,9);
+  assert.ok(current.direct>=2&&current.direct<=5,JSON.stringify(current));
+  assert.ok(Math.abs(current.predictedHits-current.direct)<=1,JSON.stringify(current));
+  assert.ok(current.damage<old.damage*.62,`${current.damage}/${old.damage}`);
+ }
+});
+
+test('Meteor’s new dispersion remains deterministic on export and playback',()=>{
+ for(const version of ['6.0.6','6.0.7']){
+  const g=ready('multi',version),r=new ReplayRecorder(g);
+  assert.ok(g.selectWeapon('multi-special'));g.setAim(42,20);assert.ok(g.fire());
+  for(let i=0;i<180;i++)g.update(.01);
+  const tape=r.export(),replay=new ReplayPlayer(tape);r.detach();
+  for(let i=0;i<200&&!replay.done;i++)replay.advance(.02);
+  assert.equal(replay.verified,true,version);
  }
 });

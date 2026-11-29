@@ -36,3 +36,34 @@ test('cheering for enemy falls needs newly destroyed support and a long drop or 
  g.crater(enemy.x,g.ground(enemy.x),52,120,{owner:attacker.id,weapon:'cannon-normal'});
  assert.equal(g.crewCheerAge(ally.id),null);
 });
+
+test('even a finishing graze triggers both surviving teams; a blocked or nonlethal graze does not',()=>{
+ const g=match(),[attacker,target,ally,opposingAlly]=g.tanks,impact={cause:'graze' as const,weapon:'cannon-normal' as const};
+ target.hp=12;target.shield=10;
+ g.damage(target,5,attacker.id,false,'graze',undefined,impact);
+ assert.equal(target.hp,12);assert.equal(g.crewCheerAge(ally.id),null);assert.equal(g.crewShockAge(opposingAlly.id),null);
+ g.damage(target,9,attacker.id,false,'graze',undefined,impact);
+ assert.equal(target.hp,8);assert.equal(g.crewCheerAge(ally.id),null);assert.equal(g.crewShockAge(opposingAlly.id),null);
+ g.damage(target,8,attacker.id,false,'graze',undefined,impact);
+ assert.equal(target.hp,0);
+ assert.deepEqual(g.tanks.map(t=>g.crewCheerAge(t.id)),[null,null,0,null]);
+ assert.deepEqual(g.tanks.map(t=>g.crewShockAge(t.id)),[null,null,null,0]);
+ g.damage(opposingAlly,opposingAlly.hp,attacker.id,false,'graze',undefined,impact);
+ assert.equal(g.crewShockAge(opposingAlly.id),null);
+});
+
+test('fall defeat renews both reactions and credits the tank that removed the support',()=>{
+ const g=match(),[attacker,target,ally,opposingAlly]=g.tanks;
+ g.land.mask.fill(0);g.land.protectedMask.fill(0);
+ for(const [t,x] of [[attacker,200],[target,650],[ally,1100],[opposingAlly,1500]] as const){
+  Object.assign(t,{x,y:382,fallVelocity:0});
+  for(let col=x-24;col<=x+24;col++)g.land.column(col,400,t===target?403:480,t!==target);
+ }
+ g.land.rebuild();g.crater(target.x,401,52,12,{owner:attacker.id,weapon:'cannon-normal'});
+ assert.equal(g.crewCheerAge(ally.id),0);
+ // At display time the match's last firing actor need not be the cause of this fall.
+ (g as any).firedBy=opposingAlly.id;
+ g.phase='resolving';g.resolveTime=3;
+ for(let i=0;i<600&&target.hp>0;i++)g.update(.01);
+ assert.equal(target.hp,0);assert.equal(g.crewCheerAge(ally.id),0);assert.equal(g.crewShockAge(opposingAlly.id),0);
+});

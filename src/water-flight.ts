@@ -1,6 +1,7 @@
 import {excavation,type WeaponId} from './catalog';
 import {originalBallistics,originalCraterAxes,originalWeapon} from './original-ballistics';
 import {ink,oval,vectorPath} from './crew-ink';
+import {paintBoostStar} from './projectile-vector';
 
 export function isWaterShell(weapon?:WeaponId):weapon is 'water-normal'|'water-special'{return weapon==='water-normal'||weapon==='water-special';}
 /** Flat ground exposes the lower half of the carve: full width, one vertical radius deep. */
@@ -33,10 +34,9 @@ export function paintWaterFlight(c:CanvasRenderingContext2D,weapon:'water-normal
  oval(c,-.40,-.32,.09,.085,palette.light);oval(c,.50,-.26,.055,.087,palette.light);
  oval(c,-.19,.53,.07,.07,palette.body);oval(c,.39,.33,.06,.085,palette.body);
  c.restore();c.restore();
- if(boosted){c.save();c.translate((direction<0?1:-1)*halfWidth*.85,-height*.42);for(let i=0;i<3;i++){
-  c.save();c.translate((direction<0?1:-1)*i*7,Math.sin(time*8+i*2.094)*height*.19);
-  ink(c,'M0-4 1-1 4 0 1 1 0 4-1 1-4 0-1-1Z','#f7d788','#a67d42',.7);c.restore();
- }c.restore();}
+ if(boosted){const rear=direction<0?1:-1;for(let i=0;i<3;i++)
+  paintBoostStar(c,rear*(halfWidth+6+i*8),Math.sin(time*8+i*2.094)*height*.24-height*.42,1.35-i*.19,i);
+ }
 }
 
 /** Used if the optional water frames are still decoding or require asset repair. */

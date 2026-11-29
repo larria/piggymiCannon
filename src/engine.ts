@@ -109,8 +109,8 @@ export class Game {
   private readonly crewShocks=new Map<number,number>();
   private readonly crewImpactDamage=new Map<number,{action:number;damage:number}>();
   private crewMoodAge(times:Map<number,number>,id:number,duration:number){const age=this.elapsed-(times.get(id)??Infinity);return age>=0&&age<duration?age:null;}
-  crewCheerAge(id:number){return this.crewMoodAge(this.crewCheers,id,1.9);}
-  crewShockAge(id:number){return this.crewMoodAge(this.crewShocks,id,1.5);}
+  crewCheerAge(id:number){return this.tanks[id]?.hp>0&&!this.tanks[id].outOfBounds?this.crewMoodAge(this.crewCheers,id,1.9):null;}
+  crewShockAge(id:number){return this.tanks[id]?.hp>0&&!this.tanks[id].outOfBounds?this.crewMoodAge(this.crewShocks,id,1.5):null;}
   private hasWatchingTeammates(t:Tank){return this.tanks.some(ally=>ally.id!==t.id&&ally.team===t.team&&ally.hp>0&&!ally.outOfBounds);}
   private noteCrewImpact(owner:number,target:Tank,actual:number){
     const attacker=this.tanks[owner];
@@ -120,13 +120,20 @@ export class Game {
     this.crewImpactDamage.set(key,{action:this.turn,damage:after});
     if(before<threshold&&after>=threshold)this.reactToCrewDanger(attacker,target);
   }
-  private reactToCrewDanger(attacker:Tank,target:Tank){
-    const mark=(times:Map<number,number>,id:number)=>{if(this.elapsed-(times.get(id)??-Infinity)>.55)times.set(id,this.elapsed);};
+  private reactToCrewDanger(attacker:Tank|undefined,target:Tank,defeat=false){
+    const mark=(times:Map<number,number>,id:number)=>{if(defeat||this.elapsed-(times.get(id)??-Infinity)>.55)times.set(id,this.elapsed);};
     for(const t of this.tanks){
       if(t.hp<=0||t.outOfBounds)continue;
       if(t.team===target.team&&t.id!==target.id)mark(this.crewShocks,t.id);
-      else if(attacker.team!==target.team&&t.team===attacker.team&&t.id!==attacker.id)mark(this.crewCheers,t.id);
+      else if(attacker&&attacker.team!==target.team&&t.team===attacker.team&&t.id!==attacker.id)mark(this.crewCheers,t.id);
     }
+  }
+  private noteCrewDefeat(owner:number,target:Tank,cause:string){
+    // A fall can finish during a different cannon's action. Use the impact
+    // that removed the support; driving off an edge earns nobody a cheer.
+    const origin=this.fallOrigins.get(target.id) as {source?:{owner:number}}|undefined;
+    const attacker=cause==='fall'||cause==='out'?origin?.source&&this.tanks[origin.source.owner]:this.tanks[owner];
+    this.reactToCrewDanger(attacker,target,true);
   }
   texts:FloatingText[]=[]; fires:FireZone[]=[]; crates:Crate[]=[];
   events:GameEvent[]=[]; log:string[]=[];
@@ -728,7 +735,7 @@ export class Game {
     else if(transfer)this.projectiles=[{...this.launch(t,'shell'),transfer:true,scale:1,boost:1,fireBoosted:false,rage:false,digBoost:1}];
     else if(spec.shots&&spec.shots>1) this.projectiles=Array.from({length:spec.shots},(_,i)=>{
       const profile=salvoProfile(t.vehicleId,id,i,spec.shots!,this.gameVersion),p=this.launch(t,id,t.angle+profile.angle);
-      const impulse=salvoImpulse(id,i,this.gameVersion,t.direction,this.gravity,t.power);
+      const impulse=salvoImpulse(id,i,this.gameVersion,t.direction,this.gravity,t.power,p.vx);
       p.vx=p.vx*profile.vx+impulse.vx;p.vy=p.vy*profile.vy+impulse.vy;p.aimOffsetX=profile.aimX;p.aimOffsetY=profile.aimY;p.phase=i*Math.PI*2/spec.shots!;p.delay=salvoLaunchSeconds(id,i,this.gameVersion)*FLIGHT_SPEED;return p;
     });
     else if(id==='triple') this.projectiles=[-5,0,5].map(d=>this.launch(t,id,t.angle+d));
@@ -1086,6 +1093,7 @@ export class Game {
     const impact=(actual>0||absorbed>0)&&['direct','graze','mine'].includes(context.cause);
     if(t.hp<=0)this.observe('death',t);else if(impact)this.observe('hit',t);
     if(impact)this.noteCrewImpact(owner,t,actual);
+    if(t.hp<=0)this.noteCrewDefeat(owner,t,context.cause);
     const high=amount>=t.maxHP*.5||actual>=t.maxHP*.5,cause=DAMAGE_CAUSES[context.cause]??context.cause,source=this.tanks[owner]?.name??`来源${owner}`,weapon=context.weapon?weaponById(context.weapon).name:'无武器／直接机制扣血';
     const detail={...context,base:context.base??amount,factors:context.factors??[],requested:amount,actual,hpBefore,hpAfter:t.hp,shieldBefore,shieldAfter:t.shield,absorbed,ignoreShield,owner,target:t.id,sourceName:source,targetName:t.name,weaponName:weapon,relation:t.id===owner?'self':this.tanks[owner]?.team===t.team?'ally':'enemy',rules:this.traceRules(),reaction,highDamage:high,position:{x:t.x,y:t.y},stateBefore:{poisoned:t.poisoned,frozen:t.frozen,immobile:t.immobile,rage:isRaging({...t,hp:hpBefore})}};
     const summary=`${high?'⚠ 高伤害 ':''}${source}→${t.name}，${weapon}／${cause}：基础${detail.base}${detail.factors.map(f=>` ×${f.value.toFixed(4)}[${f.source}]`).join('')}，计算${amount}，护盾吸收${absorbed}，实际扣血${actual}，HP ${hpBefore}→${t.hp}`;

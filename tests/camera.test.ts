@@ -17,3 +17,15 @@ test('default is unlimited; legacy automatic 45 seconds migrates once and new ch
  assert.equal(new Game({seed:1}).config.timer,0);assert.equal(new Game({seed:1,timer:45}).config.timer,45);
  assert.equal(storedTurnTimer(undefined,undefined),0);assert.equal(storedTurnTimer(45,undefined),0);assert.equal(storedTurnTimer(45,TIMER_PREFERENCE_VERSION),45);assert.equal(storedTurnTimer(30,undefined),30);assert.equal(storedTurnTimer(60,undefined),60);
 });
+
+test('flight tracking keeps a fast descending shot and the first impact frame visible on a narrow zoom',()=>{
+ const c=new BattleCamera();c.configure(440,230,2688,1344);c.center(300,700,false);c.follow();
+ const advance=(point:{x:number;y:number},velocity?:{x:number;y:number},dt=1/30)=>c.update(dt,{x:point.x-c.width/2,y:point.y-c.height/2},{point,velocity});
+ const visible=(p:{x:number;y:number})=>p.x>=c.x&&p.x<=c.x+c.width&&p.y>=c.y&&p.y<=c.y+c.height;
+ for(let i=0;i<=24;i++){const point={x:400+i*20,y:440+(i-11)**2*4-484};advance(point,{x:600,y:(i-11)*240});assert.ok(visible(point));}
+ const impact={x:1400,y:790};
+ advance(impact);assert.ok(visible(impact));assert.ok(impact.y-c.y<c.height*.82);
+ c.pan(-400,-100);const manual={x:c.x,y:c.y};advance(impact);assert.deepEqual({x:c.x,y:c.y},manual);
+ c.follow();advance(impact,undefined,0);assert.deepEqual({x:c.x,y:c.y},manual);
+ advance(impact);assert.ok(visible(impact));
+});

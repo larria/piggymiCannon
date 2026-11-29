@@ -5,14 +5,21 @@ import {compareVersions} from './version';
 import {RANGE_FULL_SPEED,RANGE_REFERENCE} from './source-range';
 export const DOUBLE_SHOT_INTERVAL=.75;
 export const sourceBeetleSalvo=(weapon:WeaponId,version:string)=>weapon==='beetle-special'&&/^v?\d+\.\d+\.\d+$/.test(version)&&compareVersions(version,'6.0.1')>=0;
-/** CTankS fires from one muzzle. Its fixed-point additions are -200 horizontally
- * along the facing axis and +150 downward per pellet relative to the middle. */
-export function salvoImpulse(weapon:WeaponId,index:number,version:string,direction:number,gravity:number,power:number){
- if(index===1||!sourceBeetleSalvo(weapon,version))return {vx:0,vy:0};
- // Use the same normalization as the base launch. Fade only in the web
- // game's tiny tap range so a minimum-power short shot won't fire backwards.
- const step=(index-1)*RANGE_FULL_SPEED/RANGE_REFERENCE*Math.sqrt(gravity/230)*Math.min(1,power/10)/100;
- return {vx:-Math.sign(direction)*200*step,vy:150*step};
+export const spreadMultiSpecial=(weapon:WeaponId,version:string)=>weapon==='multi-special'&&/^v?\d+\.\d+\.\d+$/.test(version)&&compareVersions(version,'6.0.7')>=0;
+/** Normalize the source velocity additions against the same reference as the carrier. */
+export function salvoImpulse(weapon:WeaponId,index:number,version:string,direction:number,gravity:number,power:number,carrierVx:number){
+ if(spreadMultiSpecial(weapon,version)){
+  // Independent source banks and lanes, calibrated to separate even at short
+  // range. Leave a tight cluster at tap power, without checking for a target.
+  const step=RANGE_FULL_SPEED/RANGE_REFERENCE*Math.sqrt(gravity/230)*Math.max(0,Math.min(1,(power-2)/5))/100;
+  const horizontal=Math.min(180*1.75*step,Math.abs(carrierVx)*.9);
+  return {vx:-Math.sign(direction)*(Math.floor(index/3)-1)*horizontal,vy:(index%3-1)*150*1.2*step};
+ }
+ if(index!==1&&sourceBeetleSalvo(weapon,version)){
+  const step=(index-1)*RANGE_FULL_SPEED/RANGE_REFERENCE*Math.sqrt(gravity/230)*Math.min(1,power/10)/100;
+  return {vx:-Math.sign(direction)*200*step,vy:150*step};
+ }
+ return {vx:0,vy:0};
 }
 export const staggeredMultiSpecial=(weapon:WeaponId,version:string)=>weapon==='multi-special'&&/^v?\d+\.\d+\.\d+$/.test(version)&&compareVersions(version,'5.1.6')>=0;
 /** Three banks feed the same launch axis, with a slightly longer gap between banks. */
@@ -23,7 +30,7 @@ export const salvoLaunchSeconds=(weapon:WeaponId,index:number,version:string)=>s
  */
 export function salvoProfile(vehicle:VehicleId|null,weapon:WeaponId,index:number,count:number,version='development'){
  const spec=weaponById(weapon),center=index-(count-1)/2,rank=center/Math.max(1,(count-1)/2);
- if(sourceBeetleSalvo(weapon,version))return {angle:0,vx:1,vy:1,aimX:0,aimY:0};
+ if(sourceBeetleSalvo(weapon,version)||spreadMultiSpecial(weapon,version))return {angle:0,vx:1,vy:1,aimX:0,aimY:0};
  if(((vehicle==='dragon'&&weapon==='dragon-normal')||(vehicle==='multi'&&weapon==='multi-normal'))&&precisionPolish(version)){return {angle:0,vx:1+rank*.108,vy:1+rank*.27,aimX:0,aimY:0};}
  if(vehicle==='multi'&&staggeredMultiSpecial(weapon,version)){
   // The primary client uses a 3 × 3 lattice (independent X and Y offsets).
