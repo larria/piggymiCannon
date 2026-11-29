@@ -8,10 +8,10 @@ test('iPad standalone reserves the top status bar and uses the recovered bottom 
  await page.addInitScript(()=>Object.defineProperty(navigator,'standalone',{value:true,configurable:true}));
  await boot(page,false);
  await expect(page.locator('html')).toHaveClass(/ios-standalone/);
- // Desktop WebKit has zero system insets. Simulate the reported status bar and
- // the legacy PWA layout that lost 48px below the dashboard.
- await page.addStyleTag({content:'.ios-standalone{--tablet-safe-top:31px}html.ipad-qa-before .combat-mode .main-shell{position:static;height:calc(100lvh - 48px);padding-bottom:0}html.ipad-qa-before .combat-mode .compact-dashboard{grid-template-columns:188px minmax(0,1fr) 156px}html.ipad-qa-before .combat-mode .angle-instrument{width:94px;height:94px}'});
- const top=await page.locator('.site-header').boundingBox();expect(top!.y).toBe(31);
+ // Compare with the historical 48px bottom gap. The new top clearance also
+ // applies when the test browser reports a zero safe-area inset.
+ await page.addStyleTag({content:'html.ipad-qa-before .combat-mode .main-shell{position:static;height:calc(100lvh - 48px);padding-bottom:0}html.ipad-qa-before .combat-mode .compact-dashboard{grid-template-columns:188px minmax(0,1fr) 156px}html.ipad-qa-before .combat-mode .angle-instrument{width:94px;height:94px}'});
+ const top=await page.locator('.site-header').boundingBox();expect(top!.y).toBe(40);
  if(process.env.PIGGY_IPAD_CAPTURE)await page.screenshot({path:`QA/v5.1.5-ipad-home-${browserName}.png`,scale:'css'});
  await page.locator('#start-button').click();
  await page.locator('[data-choice="ion"]').click();await page.locator('input[name="map"][value="temple"]').locator('..').click();
@@ -30,7 +30,7 @@ test('iPad standalone reserves the top status bar and uses the recovered bottom 
   const capHints=[143,525,960,1395,1778].map(x=>{const cx=Math.round(x/1920*300);let gold=0;for(let y=143;y<157;y++)for(let u=cx-3;u<=cx+3;u++){const i=(y*300+u)*4;if(pixels[i]-pixels[i+1]>28&&pixels[i+1]-pixels[i+2]>30)gold++;}return gold;});
   return {before,after:dims(),height:innerHeight,capHints};
  });
- expect(result.after.header.top).toBe(31);expect(result.after.deck.bottom).toBe(result.height);
+ expect(result.after.header.top).toBe(40);expect(result.after.deck.bottom).toBe(result.height);
  expect(result.after.deck.height).toBe(result.before.deck.height);
  expect(result.after.battle.height-result.before.battle.height).toBe(48);
  expect(result.after.dial.width).toBe(114);expect(result.after.dial.right).toBeLessThanOrEqual(result.after.nudge.left);
@@ -40,6 +40,52 @@ test('iPad standalone reserves the top status bar and uses the recovered bottom 
  if(process.env.PIGGY_IPAD_CAPTURE){
   await page.waitForFunction(()=>{const {renderer:r,game:g}=(window as any).__qa;return r.offsetY>=g.worldHeight-r.viewHeight-1;});
   await page.screenshot({path:`QA/v5.1.5-ipad-battle-${browserName}.png`,scale:'css'});writeFileSync(`QA/v5.1.5-ipad-geometry-${browserName}.json`,JSON.stringify(result,null,2)+'\n');}
+});
+
+test('an installed iPad keeps the four-seat HUD and dashboard visible when the system reduces the window',async({page})=>{
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator,'standalone',{value:true});
+  const viewport=window.visualViewport!;
+  let height=innerHeight-40;
+  Object.defineProperty(viewport,'height',{get:()=>height});
+  Object.assign(window,{setVisibleHeight:(next:number,event:'resize'|'pageshow')=>{
+   height=next;(event==='resize'?viewport:window).dispatchEvent(new Event(event));
+  }});
+ });
+ await boot(page,false);
+ // Simulate a system inset already partly or fully excluded from visualViewport.
+ await page.addStyleTag({content:'.ios-standalone{--tablet-safe-bottom:20px}'});
+ await page.evaluate(()=>{
+  const q=(window as any).__qa,config=q.game.config;
+  q.newMatch({...config,slots:config.slots.map((slot:any)=>({...slot,enabled:true}))},true);
+ });
+ const deck=page.locator('.compact-dashboard'),field=page.locator('#battlefield');
+ const bottom=async()=>{const box=(await deck.boundingBox())!;return box.y+box.height;};
+ await expect.poll(bottom).toBe(794);
+ const deckHeight=(await deck.boundingBox())!.height,shortHeight=(await field.boundingBox())!.height;
+ const renderHeight=()=>field.evaluate(canvas=>(canvas as HTMLCanvasElement).height);
+ const shortRenderHeight=await renderHeight();
+ const portraits=page.locator('.scoreboard .portrait-button');
+ await expect(portraits).toHaveCount(4);
+ for(const portrait of await portraits.all())expect((await portrait.boundingBox())!.y).toBeGreaterThanOrEqual(40);
+ for(const control of ['#aim-pad','#skip-button','#exit-match','#fire-button']){
+  const box=(await page.locator(control).boundingBox())!;
+  expect(box.y+box.height).toBeLessThanOrEqual(794);
+ }
+ await expect(page.locator('#angle-up')).toBeEnabled();
+ await page.locator('#angle-up').tap();
+
+ await page.evaluate(()=>(window as any).setVisibleHeight(824,'resize'));
+ await expect.poll(bottom).toBe(814); // The inset now limits the window.
+ expect((await field.boundingBox())!.height).toBe(shortHeight+20);
+ expect((await deck.boundingBox())!.height).toBe(deckHeight);
+ await expect.poll(renderHeight).toBeGreaterThan(shortRenderHeight);
+
+ await page.evaluate(()=>(window as any).setVisibleHeight(774,'pageshow'));
+ await expect.poll(bottom).toBe(774); // Resumed from a different system window size.
+ expect((await field.boundingBox())!.height).toBe(shortHeight-20);
+ expect((await deck.boundingBox())!.height).toBe(deckHeight);
+ await expect.poll(renderHeight).toBeLessThan(shortRenderHeight);
 });
 
 test('a short opposite movement press on a bare temple cap turns without stepping into the gap',async({page})=>{

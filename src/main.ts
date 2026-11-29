@@ -931,7 +931,6 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden){clearSkipHold();keys.clear();keyboardMove.reset();cancelCharge();if(backgroundGame!==game){backgroundGame=game;backgroundWasPaused=game.paused;}game.paused=true;audio.setPageHidden(true);}
   else {if(backgroundGame===game)game.paused=backgroundWasPaused;backgroundGame=null;previous=performance.now();audio.setPageHidden(false);audio.pause(game.paused,dialogKeepsMusic&&$<HTMLDialogElement>('#dialog').open);renderer.invalidate();updateUI();}
 });
-window.addEventListener('resize',()=>renderer.resize());
 
 // Only the narrow transform / colour-fill changes at display cadence.
 const chargeFill=$('#charge-fill'),chargeFire=$('#fire-button'),chargeReadout=$('#power-value');
@@ -1060,7 +1059,31 @@ $('#install-button').addEventListener('click',async()=>{
 });
 const standalone=window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches || (navigator as Navigator&{standalone?:boolean}).standalone;
 const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1;
-if(standalone&&ios)document.documentElement.classList.add('ios-standalone');
+if(standalone&&ios){
+  const root=document.documentElement,viewport=window.visualViewport;
+  root.classList.add('ios-standalone');
+  let resizeFrame=0,lastTop=-1,lastBottom=-1,lastWidth=-1,lastHeight=-1;
+  const syncViewport=()=>{
+    resizeFrame=0;
+    // Ignore pinch zoom and incomplete viewport readings while WebKit resumes.
+    const usable=viewport&&viewport.height>0&&Math.abs(viewport.scale-1)<.01;
+    const top=usable?Math.max(0,Math.ceil(viewport.offsetTop)):0;
+    const bottom=usable?Math.floor(viewport.offsetTop+viewport.height):0;
+    const width=innerWidth,height=innerHeight;
+    if(top===lastTop&&bottom===lastBottom&&width===lastWidth&&height===lastHeight)return;
+    lastTop=top;lastBottom=bottom;lastWidth=width;lastHeight=height;
+    if(bottom>top){root.style.setProperty('--standalone-visible-top',`${top}px`);root.style.setProperty('--standalone-visible-bottom',`${bottom}px`);}
+    else {root.style.removeProperty('--standalone-visible-top');root.style.removeProperty('--standalone-visible-bottom');}
+    renderer.resize();
+  };
+  const scheduleResize=()=>{if(!resizeFrame)resizeFrame=requestAnimationFrame(syncViewport);};
+  viewport?.addEventListener('resize',scheduleResize);
+  viewport?.addEventListener('scroll',scheduleResize);
+  window.addEventListener('resize',scheduleResize);
+  window.addEventListener('pageshow',scheduleResize);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)scheduleResize();});
+  scheduleResize();
+}else window.addEventListener('resize',()=>renderer.resize());
 if(!standalone&&ios) $('#install-button').classList.remove('hidden');
 async function checkForUpdate() {
   if(checkingVersion) return;checkingVersion=true;updateProgress.checking();
