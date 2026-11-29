@@ -1,6 +1,6 @@
 import {isScaledSupplyCadence,supplyGapForHumans} from './supply-cadence';
 import {fastFallMotion,bodyFallSpeed,parachuteFallSpeed,supplyFallSpeed,supplyFlightTime,supplyGravity,supplySpeedLimit,SUPPLY_START_SPEED,SUPPLY_WIND_ACCEL,SUPPLY_WIND_DRAG} from './fall-motion';
-import {adaptiveAI,aiTargetDistance,finalAIRecovery,causalAIShotSafety} from './ai-distance';
+import {adaptiveAI,aiTargetDistance,finalAIRecovery,causalAIShotSafety,positionFirstAI} from './ai-distance';
 import {rememberAIWait,planAISelfRescue,blockedAIRescue,simulateAIRescue,type AIStuckState} from './ai-rescue';
 import {chooseSupportedAIPosition,planAIProtectiveTransfer,predictAITransfer} from './ai-support-strategy';
 import {shotSafety,chooseSafeAIShot,blockedAIShot,recoverFinalAIShot} from './ai-safety';
@@ -157,7 +157,7 @@ export class Game {
   private blastGrounded=new Map<number,DefeatPose>();
   private firedBy=0;
   private aiMoveGoal:number|null=null;
-  private aiPending:{weapons:WeaponId[];offset:number;level:number;miss:boolean;target:number}|null=null;
+  private aiPending:{weapons:WeaponId[];offset:number;level:number;miss:boolean;target:number;positionFirst?:true}|null=null;
   aiDecision:{target:number;fromX:number;goalX:number;weapon:WeaponId;intentionalMiss:boolean;skip?:boolean;skipAt?:number;selfRescue?:boolean;protectiveTransfer?:boolean}|null=null;
 
   private readonly fasterFalls:boolean;
@@ -200,7 +200,7 @@ export class Game {
   }
   private diagnosticRng(raw:()=>number){return ()=>{const value=raw();this.trace.rngIndex++;if(!this.visualRandom)this.recordBattle('rng',`随机抽取 #${this.trace.rngIndex} = ${value}`,{value,state:this.trace.rngState});return value;};}
   private recordBattle(type:string,summary:string,data:Record<string,any>={},pin=false,merge=false){return this.trace.record({time:this.elapsed,action:this.turn+1,round:this.roundNumber,actor:this.tanks[this.current]?.id??null,type,summary,data},pin,merge);}
-  private traceRules(){return {...(adaptiveAI(this.gameVersion)?{aiDistanceModel:'viewport-distance-v1',aiTeamSafety:causalAIShotSafety(this.gameVersion)?'causal-native-excavation-v2':'virtual-native-excavation-v1',aiSkipWaitSeconds:3,aiNearDistanceFraction:.2}:{}),...(causalAIShotSafety(this.gameVersion)?{aiSelfRescue:'wait-once-live-chain-v1',aiSupportStrategy:'three-native-head-impacts-v1',aiTransferStrategy:'expert-safe-landing-v1'}:{}),...(finalAIRecovery(this.gameVersion)?{aiFinalSafety:'deterministic-safe-miss-recovery-v1'}:{}),...(modernAssistance(this.gameVersion)?{powerAssist:!!this.config.powerAssist,tankBlocking:!!this.config.tankBlocking}:{}),...(sourceRangeModel(this.gameVersion)?{launchModel:'source-range-linear-v1',launchReference:{range:43,fullSpeed:730,gravity:230},carrierGravity:'uniform-per-map',fallSpeedFactor:1.15,supplyFallLimit:300,aiNormalErrorBase:70,idleAimPreparation:true,corpseBodyModel:'source-aabb-until-out-v1'}:{}),...(sourceHoming(this.gameVersion)?{homingModel:'source-lookahead-v1',homingProbeRadius:SOURCE_HOMING_RADIUS,restoreMaximumFraction:restoreFraction(this.gameVersion),dukeSpeedMultiplier:49/43}:{}),...(this.minimumShotPower===MIN_POWER?{minimumPower:MIN_POWER,projectileOwnCollision:false,friendlyFireAllowsSelfSplash:true,restoreFalloff:'impact-distance-v1'}:{}),...(modernWeather(this.gameVersion)?{weatherCycle:'full-rounds-v1',weatherCombinedChance:1/40,weatherClearRounds:WEATHER_CLEAR_ROUNDS}:{}),...(this.motionScale!==1?{motionVersion:'screen-tempo-v1',motionScale:this.motionScale}:{}),eraDamageVersion:referenceCalibration(this.gameVersion)?SOURCE_ATTRIBUTE_VERSION:ERA_DAMAGE_VERSION,...(referenceCalibration(this.gameVersion)?{bodyModel:'source-aabb-v1',damageReference:'fixed-foot-v1',battleArtScale:tankArtScale(this.gameVersion),bridgeThickness:REFERENCE_BRIDGE_THICKNESS,...(this.layoutScale>1?{mapLayout:'expanded-platform-spacing-v1'}:{})}:{}),雾:this.fog,火线:!!this.fireLine,雪:this.snow,自伤:!!this.config.selfDamage,友伤:!!this.config.friendlyFire,坠落伤害:!!this.config.fallDamage,直接选择暴龙:!!this.config.allowDragon};}
+  private traceRules(){return {...(positionFirstAI(this.gameVersion)?{aiItemStrategy:'position-first-v1'}:{}),...(adaptiveAI(this.gameVersion)?{aiDistanceModel:positionFirstAI(this.gameVersion)?'viewport-distance-v2':'viewport-distance-v1',aiTeamSafety:causalAIShotSafety(this.gameVersion)?'causal-native-excavation-v2':'virtual-native-excavation-v1',aiSkipWaitSeconds:3,aiNearDistanceFraction:.2}:{}),...(causalAIShotSafety(this.gameVersion)?{aiSelfRescue:'wait-once-live-chain-v1',aiSupportStrategy:'three-native-head-impacts-v1',aiTransferStrategy:'expert-safe-landing-v1'}:{}),...(finalAIRecovery(this.gameVersion)?{aiFinalSafety:'deterministic-safe-miss-recovery-v1'}:{}),...(modernAssistance(this.gameVersion)?{powerAssist:!!this.config.powerAssist,tankBlocking:!!this.config.tankBlocking}:{}),...(sourceRangeModel(this.gameVersion)?{launchModel:'source-range-linear-v1',launchReference:{range:43,fullSpeed:730,gravity:230},carrierGravity:'uniform-per-map',fallSpeedFactor:1.15,supplyFallLimit:300,aiNormalErrorBase:70,idleAimPreparation:true,corpseBodyModel:'source-aabb-until-out-v1'}:{}),...(sourceHoming(this.gameVersion)?{homingModel:'source-lookahead-v1',homingProbeRadius:SOURCE_HOMING_RADIUS,restoreMaximumFraction:restoreFraction(this.gameVersion),dukeSpeedMultiplier:49/43}:{}),...(this.minimumShotPower===MIN_POWER?{minimumPower:MIN_POWER,projectileOwnCollision:false,friendlyFireAllowsSelfSplash:true,restoreFalloff:'impact-distance-v1'}:{}),...(modernWeather(this.gameVersion)?{weatherCycle:'full-rounds-v1',weatherCombinedChance:1/40,weatherClearRounds:WEATHER_CLEAR_ROUNDS}:{}),...(this.motionScale!==1?{motionVersion:'screen-tempo-v1',motionScale:this.motionScale}:{}),eraDamageVersion:referenceCalibration(this.gameVersion)?SOURCE_ATTRIBUTE_VERSION:ERA_DAMAGE_VERSION,...(referenceCalibration(this.gameVersion)?{bodyModel:'source-aabb-v1',damageReference:'fixed-foot-v1',battleArtScale:tankArtScale(this.gameVersion),bridgeThickness:REFERENCE_BRIDGE_THICKNESS,...(this.layoutScale>1?{mapLayout:'expanded-platform-spacing-v1'}:{})}:{}),雾:this.fog,火线:!!this.fireLine,雪:this.snow,自伤:!!this.config.selfDamage,友伤:!!this.config.friendlyFire,坠落伤害:!!this.config.fallDamage,直接选择暴龙:!!this.config.allowDragon};}
   private landPose(t:Tank,groundedOnly=false):DefeatPose|null {
     if(t.outOfBounds||t.y+18>=this.worldHeight||t.x<0||t.x>this.worldWidth)return null;
     const foot=this.support(t.x,t.y+18),near=Math.abs(foot-(t.y+18))<=28;
@@ -544,6 +544,11 @@ export class Game {
     const t=this.active,i=itemById(id);
     if(this.phase!=='aiming'||this.paused||this.introLocked||this.weatherObservation||(!ai&&!this.humanTurn)) return '等待自己的回合';
     if(t.fallVelocity>0) return '坠落中不能使用';
+    if(ai&&t.controller==='ai'&&positionFirstAI(this.gameVersion)){
+      if(t.difficulty==='easy')return '新兵不使用道具';
+      if(t.difficulty==='normal'&&id==='repair')return '老兵不使用恢复弹';
+      if(this.aiMoveGoal!==null||this.aiPending)return '移动结束后才能使用道具';
+    }
     if(t.itemUsed&&!modernWeather(this.gameVersion)) return '本回合已用过道具';
     if(modernBackpack(this.gameVersion)){
       const slots=this.backpack(t);
@@ -676,6 +681,7 @@ export class Game {
   }
   fire(ai=false) {
     if(this.paused||this.introLocked||this.weatherObservation||this.phase!=='aiming'||this.active.hp<=0||(!ai&&!this.humanTurn)||((this.active.ammo[this.selected]??0)<=0&&(!modernWeather(this.gameVersion)||!this.teleporting&&!this.restoring))||this.active.fallVelocity>0) return false;
+    if(ai&&positionFirstAI(this.gameVersion)&&this.aiPending)return false;
     const t=this.active,id=this.selected,transfer=this.teleporting,healing=this.restoring;
     const selfRescue=ai&&causalAIShotSafety(this.gameVersion)&&!!this.aiDecision?.selfRescue;
     if(ai&&adaptiveAI(this.gameVersion)&&!transfer&&!healing){
@@ -693,7 +699,9 @@ export class Game {
     }
     if(ai&&healing&&precisionPolish(this.gameVersion)&&this.aiDecision){
       const receiver=this.tanks[this.aiDecision.target];
-      if(gradedAIRestoration(this.gameVersion)?!needsAIRestoration(receiver,t):this.aiDecision.target!==t.id&&(!receiver||receiver.hp<=0)){this.planAI();return false;}
+      if(gradedAIRestoration(this.gameVersion)?!needsAIRestoration(receiver,t):this.aiDecision.target!==t.id&&(!receiver||receiver.hp<=0)){if(positionFirstAI(this.gameVersion)){
+        this.setArmedAmmo(null);this.clearItemCue(t,'repair');this.planPositionFirstAI(t,this.enemy,this.fog?this.heardX[this.enemy.id]:this.enemy.x,DIFFICULTIES.findIndex(d=>d.id===t.difficulty),false);
+      }else this.planAI();return false;}
     }
     if(ai&&transfer&&this.aiDecision?.protectiveTransfer&&!predictAITransfer(this,t)){
       this.useItem('teleport',true);this.aiDecision={target:t.id,fromX:t.x,goalX:t.x,weapon:id,intentionalMiss:false,skip:true,skipAt:this.elapsed+3};
@@ -1356,6 +1364,7 @@ export class Game {
     const t=this.active,e=this.enemy,difficulty=t.difficulty;
     const enemyX=this.fog?this.heardX[e.id]:e.x,enemyY=this.fog?this.ground(enemyX)-18:e.y;
     const level=DIFFICULTIES.findIndex(d=>d.id===difficulty);
+    if(positionFirstAI(this.gameVersion)){this.planPositionFirstAI(t,e,enemyX,level);return;}
     // A transfer left unfired needs a new safety check before the AI commits to it again.
     const carriedTransfer=this.teleporting&&persistentShotItems(this.gameVersion)?this.armedItemSlot:null;
     if(carriedTransfer!==null)this.setArmedAmmo(null);
@@ -1391,25 +1400,7 @@ export class Game {
       }
     }
     t.direction=enemyX>t.x?1:-1;
-    let weapon:WeaponId='shell';
-    if(t.vehicleId) {
-      const v=vehicleById(t.vehicleId),special=weaponById(v.special),distance=Math.abs(enemyX-t.x);
-      let chance=level===1?.25:.55;
-      if(special.effect==='poison') chance=e.hp<=redHealthLimit(e)||(!this.fog&&e.poisoned)?0:.23;
-      if(special.effect==='fire') chance=this.fires.some(f=>Math.abs(f.x-enemyX)<f.radius)?.05:.27;
-      if(special.effect==='gas') chance=this.gases.some(g=>Math.abs(g.x-enemyX)<g.radius)?.08:.32;
-      if(special.effect==='mine') chance=distance<320?.38:.14;
-      if(special.effect==='freeze') chance=!this.fog&&e.immobile>0?.08:.25;
-      if((special.shots??1)>=9) chance=distance<350?.6:.16;
-      weapon=level===0||this.rng()>chance?v.normal:v.special;
-    }
-    else if(level>0) {
-      const pool:WeaponId[]=level>=2?['shell','heavy','triple','napalm','drill','ice',...(t.turnsTaken>=3?['airstrike' as WeaponId,'quake' as WeaponId]:[])]:['shell','shell','shell','triple'];
-      const available=pool.filter(w=>t.ammo[w]>0);
-      if(available.length) weapon=available[Math.floor(this.rng()*available.length)];
-      if(level>=2&&!this.fog&&e.shield>0&&t.ammo.emp>0) weapon='emp';
-      if(t.ammo.homing>0&&this.rng()<0.3) weapon='homing';
-    }
+    const weapon=this.chooseAIWeapon(t,e,enemyX,level);
     this.aiMoveGoal=null;this.aiPending=null;
     const targets=this.knownAITargets();
     if(weapon==='airstrike') {
@@ -1454,6 +1445,97 @@ export class Game {
     this.applyAIShot(solveAIShot(this,t,[best.weapon],targets,offset,true,intent.miss,best.target),level);
     if(Math.abs(best.x-t.x)>2){this.aiMoveGoal=best.x;this.aiPending={weapons:[best.weapon],offset,level,miss:intent.miss,target:best.target};}
   }
+  private chooseAIWeapon(t:Tank,e:Tank,enemyX:number,level:number):WeaponId {
+    let weapon:WeaponId='shell';
+    if(t.vehicleId) {
+      const v=vehicleById(t.vehicleId),special=weaponById(v.special),distance=Math.abs(enemyX-t.x);
+      let chance=level===1?.25:.55;
+      if(special.effect==='poison') chance=e.hp<=redHealthLimit(e)||(!this.fog&&e.poisoned)?0:.23;
+      if(special.effect==='fire') chance=this.fires.some(f=>Math.abs(f.x-enemyX)<f.radius)?.05:.27;
+      if(special.effect==='gas') chance=this.gases.some(g=>Math.abs(g.x-enemyX)<g.radius)?.08:.32;
+      if(special.effect==='mine') chance=distance<320?.38:.14;
+      if(special.effect==='freeze') chance=!this.fog&&e.immobile>0?.08:.25;
+      if((special.shots??1)>=9) chance=distance<350?.6:.16;
+      weapon=level===0||this.rng()>chance?v.normal:v.special;
+    }
+    else if(level>0) {
+      const pool:WeaponId[]=level>=2?['shell','heavy','triple','napalm','drill','ice',...(t.turnsTaken>=3?['airstrike' as WeaponId,'quake' as WeaponId]:[])]:['shell','shell','shell','triple'];
+      const available=pool.filter(w=>t.ammo[w]>0);
+      if(available.length) weapon=available[Math.floor(this.rng()*available.length)];
+      if(level>=2&&!this.fog&&e.shield>0&&t.ammo.emp>0) weapon='emp';
+      if(t.ammo.homing>0&&this.rng()<0.3) weapon='homing';
+    }
+    return weapon;
+  }
+  private planPositionFirstAI(t:Tank,e:Tank,enemyX:number,level:number,allowMove=true){
+    this.refreshAICalibration(t);
+    const weapon=this.chooseAIWeapon(t,e,enemyX,level);
+    if(weapon==='airstrike'){
+      const intent=aiAimOffset(t.difficulty,weapon,this.rng,calibrationProfile(t.difficulty,t.aiCalibration!,this.gameVersion,aiTargetDistance(this,t)),this.gameVersion);
+      this.selected=weapon;this.targetX=clamp(enemyX+intent.offset,20,this.worldWidth-20);
+      this.aiDecision={target:e.id,fromX:t.x,goalX:t.x,weapon,intentionalMiss:intent.miss};return;
+    }
+    const weapons=level===3&&t.vehicleId?[vehicleById(t.vehicleId).normal,vehicleById(t.vehicleId).special,...(t.ammo.homing>0?['homing' as WeaponId]:[])]:[weapon];
+    const targets=this.knownAITargets();
+    if(!allowMove){this.finishPositionFirstAI(t,weapons,level,undefined,targets);return;}
+    const stay=solveAIShot(this,t,weapons,targets);
+    const recover=!!t.aiCalibration?.disturbed&&!stay.effective;
+    const planned=level===3||recover||level>=1&&this.fires.some(f=>Math.abs(f.x-t.x)<f.radius&&this.canDamage(t,f.owner))?chooseAIPosition(this,t,weapons,targets,stay).best:stay;
+    const supported=chooseSupportedAIPosition(this,t,weapons,targets,planned,true);
+    const safetyWeapons=t.vehicleId&&aiTargetDistance(this,t)<=.2?[...new Set([...weapons,vehicleById(t.vehicleId).normal,vehicleById(t.vehicleId).special])].filter(id=>t.ammo[id]>0):weapons;
+    // A safer platform has priority even when no useful shot is available from it.
+    const best=supported?.shot??chooseSafeAIShot(this,t,safetyWeapons,targets,planned);
+    if(best&&Math.abs(best.x-t.x)>2){
+      this.aiMoveGoal=best.x;this.aiPending={weapons:safetyWeapons,level,offset:0,miss:false,target:best.target,positionFirst:true};
+      this.aiDecision={target:best.target,fromX:t.x,goalX:best.x,weapon:best.weapon,intentionalMiss:false};
+      if(supported)this.recordBattle('ai-support-position','先移动到连续炮击后更有承接的位置，再决定是否使用道具',{target:t.id,from:{x:t.x,y:t.y},goal:{x:best.x,y:best.y},before:supported.before,original:supported.original,after:supported.after});
+      return;
+    }
+    this.finishPositionFirstAI(t,safetyWeapons,level,supported?undefined:best,targets);
+  }
+  private finishPositionFirstAI(t:Tank,weapons:WeaponId[],level:number,planned?:AIShot|null,targets=this.knownAITargets()){
+    this.refreshAICalibration(t);
+    const best=planned===undefined?chooseSafeAIShot(this,t,weapons,targets,solveAIShot(this,t,weapons,targets),false):planned;
+    const fromX=this.aiDecision?.fromX??t.x;
+    // A carried transfer must still be checked against the actual landing.
+    if(this.teleporting){this.setArmedAmmo(null);this.clearItemCue(t,'teleport');}
+    const transfer=planAIProtectiveTransfer(this,t);
+    if(transfer&&this.commitAITransfer(t,transfer))return;
+    const restore=this.restoring||!this.itemUnavailable('repair',true)?planAIRestoration(this,t,this.rng):null;
+    if(restore&&(this.restoring||this.useItem('repair',true))){
+      Object.assign(t,{angle:restore.angle,power:restore.power,direction:restore.direction});
+      this.aiDecision={target:restore.target,fromX,goalX:t.x,weapon:'cannon-normal',intentionalMiss:restore.inaccurate??false};
+      this.recordBattle('ai-restore-plan',`${t.name}${restore.self?'自疗':'向'+this.tanks[restore.target].name+'投送恢复弹'}，预计恢复${restore.gain}`,{plan:restore});return;
+    }
+    if(this.restoring){this.setArmedAmmo(null);this.clearItemCue(t,'repair');this.recordBattle('ai-restore-cancel','没有足够有效的治疗落点，保留恢复弹');}
+    if(!best){
+      const escape=planAIProtectiveTransfer(this,t,true);
+      if(escape&&this.commitAITransfer(t,escape))return;
+      const rescue=planAISelfRescue(this,t,weapons);
+      if(rescue){
+        this.selected=rescue.shot.weapon;t.selectedWeapon=rescue.shot.weapon;Object.assign(t,{angle:rescue.shot.angle,power:rescue.shot.power,direction:rescue.shot.direction});
+        this.aiDecision={target:t.id,fromX,goalX:t.x,weapon:rescue.shot.weapon,intentionalMiss:false,selfRescue:true};
+        this.recordBattle('ai-self-rescue','上一行动等待后仍被困，尝试安全炮击挖土自救',{target:t.id,wait:rescue.wait,shot:rescue.shot,result:rescue.result});return;
+      }
+      this.aiDecision={target:this.enemy.id,fromX,goalX:t.x,weapon:weapons[0],intentionalMiss:false,skip:true,skipAt:this.elapsed+3};
+      this.recordBattle('ai-safety-plan','当前射位与可达射位均没有安全有效落点，准备跳过',{target:t.id});return;
+    }
+    if(level>=1){
+      const item=([this.rng()>(level===1?.77:.6)?'boost':null,this.rng()>(level===1?.88:.8)?'double':null] as const).find(id=>id&&!this.itemUnavailable(id,true)&&!blockedAIShot(shotSafety(this,{...t,[id==='boost'?'boost':'doubleShot']:true},best.weapon,best.angle,best.power,best.direction)));
+      if(item)this.useItem(item,true);
+    }
+    const profile=calibrationProfile(t.difficulty,t.aiCalibration!,this.gameVersion,aiTargetDistance(this,t,best.target));
+    const intent=aiAimOffset(t.difficulty,best.weapon,this.rng,profile,this.gameVersion),offset=intent.offset+(this.fog?(this.rng()-.5)*120:0);
+    this.aiDecision={target:best.target,fromX,goalX:t.x,weapon:best.weapon,intentionalMiss:intent.miss};
+    this.recordBattle('ai-calibration',`${t.name}到位后校准；误瞄概率${(profile.missChance*100).toFixed(1)}%`,{target:t.id,state:t.aiCalibration,profile,decision:this.aiDecision});
+    this.applyAIShot(solveAIShot(this,t,[best.weapon],targets,offset,true,intent.miss,best.target),level);
+  }
+  private commitAITransfer(t:Tank,transfer:NonNullable<ReturnType<typeof planAIProtectiveTransfer>>){
+    if(!this.useItem('teleport',true))return false;
+    Object.assign(t,{angle:transfer.angle,power:transfer.power,direction:transfer.direction});
+    this.aiDecision={target:t.id,fromX:this.aiDecision?.fromX??t.x,goalX:transfer.landing.x,weapon:'shell',intentionalMiss:false,protectiveTransfer:true};
+    this.recordBattle('ai-support-transfer','使用转移弹前往更稳固的平台',{target:t.id,plan:{...transfer,landing:{x:transfer.landing.x,y:transfer.landing.y}}});return true;
+  }
   private refreshAICalibration(t:Tank){
     const state=t.aiCalibration??(t.aiCalibration={stableShots:0,disturbed:false});
     if(state.terrainPending&&calibrationDisturbed(state,t.x,t.y,this.tankSlope(t))){
@@ -1478,8 +1560,9 @@ export class Game {
     }
     // Mines or a collapsing platform can interrupt a legal route. Wait for
     // landing before solving from the actual support, never keep an air aim.
-    if(this.active.fallVelocity>0)return;
+    if(this.active.fallVelocity>0||this.aiPending.positionFirst&&this.active.hp<=0)return;
     const pending=this.aiPending;this.aiPending=null;
+    if(pending.positionFirst){this.finishPositionFirstAI(this.active,pending.weapons,pending.level);return;}
     if(modernWeather(this.gameVersion)&&this.active.aiCalibration?.terrainPending){
       const shifted=calibrationDisturbed(this.active.aiCalibration,this.active.x,this.active.y,this.tankSlope(this.active));this.refreshAICalibration(this.active);
       if(shifted){

@@ -20,6 +20,8 @@ import './style.css';
 import './web-select.css';
 import './daily-theme.css';
 import './lan.css';
+import './home.css';
+import {homeMarkup,updateHome,paintHomeArt} from './home';
 import {LanClient,lanServed,hostKey,guestCode,resumeGuest,resumeHosting} from './lan-client';
 import {renderLanSetup,copyInvite} from './lan-setup';
 import type {BattleSnapshot} from './battle-trace';
@@ -120,6 +122,7 @@ $('#app').innerHTML=`
     <div class="header-tools"><button id="install-button" class="button button-outline install-button hidden">安装游戏</button><span class="local-badge"><span class="status-dot"></span>本地作战 · 无需联网</span><button id="sound-button" class="icon-button" aria-label="开启声音" title="开启声音">${icon('mute')}</button><button class="icon-button" data-dialog="settings" aria-label="游戏设置" title="游戏设置">${icon('settings')}</button></div>
   </header>
   <main class="main-shell">
+    ${homeMarkup()}
     <div class="page-heading"><div><div class="eyebrow"><span class="tiny-line"></span> 小小炮手，大大冒险</div><h1>风起，<span>开火。</span><span class="title-dot"></span></h1></div><div class="heading-actions"><div class="match-config"><span id="mode-label">自定义战场</span><span class="config-divider"></span><span id="difficulty-label">2 名炮手</span></div><button id="new-game" class="button button-outline">${icon('refresh')}新对局</button></div></div>
     <div class="game-layout">
       <section class="combat-column" aria-label="战场与操控">
@@ -130,7 +133,6 @@ $('#app').innerHTML=`
             <div id="minimap-panel" class="minimap-panel"><div class="minimap-header"><button id="minimap-toggle" aria-label="折叠小地图" aria-expanded="true"><span>小地图</span>${icon('chevron')}</button><button id="minimap-follow" aria-label="恢复战场镜头跟随">跟随</button></div><div class="minimap-field"><canvas id="minimap" aria-label="小地图，点击定位视野"></canvas><i class="minimap-turn-pulse" aria-hidden="true" hidden></i></div><div id="wind-gauge" class="wind-gauge" role="meter" aria-label="风向与风力" aria-valuemin="-11" aria-valuemax="11" aria-valuenow="0"><span class="wind-area" aria-hidden="true"></span><span class="wind-center" aria-hidden="true"></span><span class="wind-end" aria-hidden="true" hidden></span></div></div><div class="stage-top"><span class="map-chip">${icon('mountain')}<span id="map-label">青苔峡谷</span><span class="map-code" id="map-code">01</span></span><button id="inventory-toggle" class="stage-button stage-extra inventory-toggle" aria-label="展开军火库" aria-expanded="false">${icon('shell')}<span>军火库</span></button><button id="fullscreen-button" class="stage-button stage-extra" title="全屏作战" aria-label="全屏作战">${icon('fullscreen')}</button><button id="layout-button" class="stage-button stage-extra" title="切换标准布局" aria-label="切换标准布局">${icon('shrink')}</button><button id="pause-button" class="stage-button" title="暂停 · Esc" aria-label="暂停游戏">${icon('pause')}</button></div>
             <div id="turn-indicator" class="turn-indicator hidden"><span class="status-dot"></span><span id="turn-text">轮到你了</span><span class="turn-divider"></span><span id="round-text">第 01 回合</span></div>
             <div id="timer" class="timer hidden">${icon('clock')}<span>∞</span><small>s</small></div>
-            <section id="lobby-overlay" class="lobby-welcome" aria-label="开局准备"><div class="lobby-copy"><h1>准备开战</h1><p>选择战场，安排炮手</p></div><div class="lobby-actions"><button id="start-button" class="button button-dark">进入战场 ${icon('arrow')}</button></div></section>
 <div id="game-overlay" class="game-overlay hidden"></div><p id="lan-link-status" class="lan-link-status" role="status" hidden></p>
             <div class="stage-bottom"><span id="field-note">丘陵地形 · 可破坏环境</span><span>${icon('sun')}<span id="gravity-note">重力 1.0 g</span><button id="stage-version-button" class="version-button" aria-label="点击版本号检查更新">v${APP_VERSION} · 检查更新</button></span></div>
           </div>
@@ -140,26 +142,24 @@ $('#app').innerHTML=`
           <div class="dash-angle"><button id="aim-pad" class="angle-instrument" aria-label="拖动角度仪表瞄准"><canvas id="angle-dial"></canvas><span class="angle-instrument-name" id="instrument-tank">老土</span></button><div class="angle-caption"><span id="angle-limits">25–45°</span><button id="face-button" title="切换炮口朝向">${icon('transfer')}<span>朝右</span></button></div><input id="angle" type="range" min="0" max="90" value="45" class="sr-only"/><span id="angle-value" class="sr-only">45</span></div>
           <div class="dash-center"><div class="dash-toolbar"><div id="weapon-switcher" class="weapon-switcher hidden" aria-label="直接切换坦克武器"><button id="weapon-normal" data-weapon="shell"></button><button id="weapon-special" data-weapon="heavy"></button><button id="weapon-bonus" data-weapon="homing" class="hidden"></button></div><div id="quick-items" class="quick-items"></div><div class="wait-readout"><span>等待</span><strong id="waiting-value">580</strong></div></div>
             <div class="meter-row energy-meter"><span class="meter-label">${icon('fuel')}能量</span><div class="meter-track"><span id="energy-fill"></span></div><span id="energy-value" class="meter-value">920 / 920</span></div>
-            <div class="meter-row force-meter"><span class="meter-label">${icon('bolt')}力度</span><button id="power-meter" class="meter-track power-meter-button" aria-label="轻点标记力度，按住200毫秒开始蓄力，松开发射"><canvas id="power-assistance" aria-hidden="true" hidden></canvas><span id="power-memory-fill" hidden></span><span id="charge-fill"></span><i id="previous-power" class="previous-power"></i><i id="power-marker" class="power-marker" hidden><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M2 2h14l-7 9Z"/><path d="M9 4v3"/></svg></i><span class="meter-help">轻点记号 · 按住蓄力</span></button><span class="meter-value"><b id="power-value">68</b>%</span><input id="power" class="sr-only" type="range" min="1" max="100" value="68"/></div>
+            <div class="meter-row force-meter"><span class="meter-label">${icon('bolt')}力度</span><button id="power-meter" class="meter-track power-meter-button" aria-label="轻点放置力度记号，长按拖动微调"><canvas id="power-assistance" aria-hidden="true" hidden></canvas><span id="power-memory-fill" hidden></span><span id="charge-fill"></span><i id="previous-power" class="previous-power"></i><i id="power-marker" class="power-marker" hidden><svg viewBox="0 0 18 12" aria-hidden="true"><path d="M2 2h14l-7 9Z"/><path d="M9 4v3"/></svg></i><span class="meter-help">轻点标记 · 长按拖动</span></button><span class="meter-value"><b id="power-value">68</b>%</span><input id="power" class="sr-only" type="range" min="1" max="100" value="68"/></div>
             <div class="meter-row mobility-meter"><span class="meter-label">${icon('transfer')}移动力</span><div class="meter-track"><span id="mobility-fill"></span></div><span class="meter-value"><b id="fuel-value">100</b>%</span><div class="move-buttons"><button id="move-left" aria-label="后退">${icon('move-left')}<span>后退</span><kbd>A</kbd></button><button id="move-right" aria-label="前进"><kbd>D</kbd><span>前进</span>${icon('move-right')}</button></div></div><div class="dashboard-note"><span id="move-note">本回合可移动</span><span id="meter-hint">白线为上次力度 · ↑↓ 调角度</span></div>
-          </div><div class="dash-actions fire-section"><button id="fire-button" class="fire-button" disabled aria-label="短按最小力度发射，按住200毫秒准备，填满后横条蓄力，松手或蓄满发射">${icon('fire-control')}<span id="fire-title">开火</span><small id="fire-subtitle">按住 / 松手</small></button><span id="fire-note">进入战场后开炮</span><div class="dash-utility"><button type="button" id="skip-button" title="长按 1 秒跳过回合 · F5">跳过</button><button id="exit-match">退出</button></div></div>
+          </div><div class="dash-actions fire-section"><button id="fire-button" class="fire-button" disabled aria-label="短按最小力度发射，按住${CHARGE_DELAY_SECONDS*1000}毫秒后由横条蓄力，松手或蓄满发射">${icon('fire-control')}<span id="fire-title">开火</span><small id="fire-subtitle">按住 / 松手</small></button><span id="fire-note">进入战场后开炮</span><div class="dash-utility"><button type="button" id="skip-button" title="长按 1 秒跳过回合 · F5">跳过</button><button id="exit-match">退出</button></div></div>
         </section>
-        <div class="keyboard-hints"><span><kbd>A</kbd><kbd>D</kbd> 移动</span><span><kbd>W</kbd><kbd>S</kbd> 角度</span><span><kbd>SPACE</kbd> 蓄力 · 满力自动发射</span><span class="touch-help">拖动角度盘瞄准 · 长按力度条 · 蓄满自动开火</span><span class="hint-last">每一发，都有一点可能。</span></div>
+        <div class="keyboard-hints"><span><kbd>A</kbd><kbd>D</kbd> 移动</span><span><kbd>W</kbd><kbd>S</kbd> 角度</span><span><kbd>SPACE</kbd> 蓄力 · 满力自动发射</span><span class="touch-help">拖动角度盘瞄准 · 长按开火键蓄力</span><span class="hint-last">每一发，都有一点可能。</span></div>
       </section>
       <button id="inventory-backdrop" class="inventory-backdrop" aria-label="关闭军火库" tabindex="-1"></button><aside class="arsenal" aria-label="武器和道具"><div class="arsenal-heading"><div><span class="eyebrow">有备而来</span><h2>战术背包<span id="tank-pack-label"></span></h2></div><span class="arsenal-symbol">${icon('shell')}</span><button id="arsenal-close" class="icon-button arsenal-close" aria-label="关闭军火库">${icon('close')}</button></div><div class="arsenal-tabs" role="tablist" aria-label="军火库类别"><button id="weapons-tab" class="selected" role="tab" aria-selected="true">坦克武器 <span>2</span></button><button id="items-tab" role="tab" aria-selected="false">道具 <span>4</span></button></div><div class="inventory-grid" id="inventory-grid" role="tabpanel" aria-label="武器清单"></div><div id="weapon-detail" class="weapon-detail"></div><div class="arsenal-bottom"><div class="supply-icon">${icon('plus')}</div><div><strong>路上有惊喜</strong><p>每 5 次行动检查空投，移动可拾取</p></div></div></aside>
     </div>
-    <footer class="page-footer"><span>手边的快乐，远方的炮火。</span><button id="version-button" class="version-button" aria-label="点击版本号检查更新">v${APP_VERSION} · 检查更新</button><span>MIMI’S CRAZY TANKS ${pigHeadSvg()} MADE FOR A GOOD SHOT</span></footer>
+    <footer class="page-footer"><span>录像与战绩保存在这台设备</span><button id="version-button" class="version-button" aria-label="点击版本号检查更新">v${APP_VERSION} · 检查更新</button><span>MIMI’S CRAZY TANKS ${pigHeadSvg()}</span></footer>
   </main>
   <div id="toast" class="toast" role="status"></div>
   <div id="pwa-update" class="pwa-update hidden"><span>新版本已就绪</span><button id="apply-update">更新游戏</button></div>
   <aside id="update-download" class="update-download" hidden aria-label="游戏更新进度"><button id="update-download-close" class="icon-button" aria-label="隐藏更新进度">${icon("close")}</button>${progressMarkup("update-download-meter","游戏更新")}</aside>
   <dialog id="dialog"><div class="dialog-shell"><button id="close-dialog" class="dialog-close icon-button" aria-label="关闭">${icon('close')}</button><div id="dialog-content"></div></div></dialog>
 `;
+paintHomeArt($<HTMLCanvasElement>('#home-art'));
 // Keep the combat chrome on one row and give the action cluster its own compact grid.
-$('.main-shell').prepend($('#lobby-overlay'));
-$('.lobby-actions').insertAdjacentHTML('beforeend',`<button class="text-button replay-library-button" data-dialog="replays">${icon('play')}对局录像</button>`);
 $('.dashboard').insertAdjacentHTML('beforebegin',`<div id="replay-controls" class="replay-controls hidden" aria-label="录像播放控制"><span id="replay-status" role="status">录像播放</span><span id="replay-time"></span><button id="replay-pause">暂停</button><button id="replay-speed">1×</button><button id="replay-restart">重播</button><button id="replay-exit">退出录像</button></div>`);
-$('#lobby-overlay').className='lobby-welcome';
 $('.dash-actions').prepend($('.move-buttons'));
 $('.dash-angle').insertAdjacentHTML('beforeend',`<div class="angle-nudges" role="group" aria-label="射击角度微调"><button type="button" id="angle-up" class="angle-nudge" aria-label="抬高炮口 1 度，长按连续调整" title="抬高 · 1°">${icon('aim-up')}<small aria-hidden="true">1°</small></button><button type="button" id="angle-down" class="angle-nudge" aria-label="压低炮口 1 度，长按连续调整" title="压低 · 1°">${icon('aim-down')}<small aria-hidden="true">1°</small></button></div>`);
 const updateProgress=new UpdateProgress($('#update-download'),$('#update-download-meter'),()=>swRegistration,new URL(import.meta.env.BASE_URL,location.href).href);
@@ -291,7 +291,7 @@ function updateUI() {
   $('#instrument-tank').textContent=v?.name??'炮术演习';$('#angle-limits').textContent=`${t.minAngle}–${t.maxAngle}°`;
   $('#energy-fill').style.width=`${t.hp/t.maxHP*100}%`;$('#energy-value').textContent=`${t.hp} / ${t.maxHP}`;$('#mobility-fill').style.width=`${t.fuel}%`;$('#waiting-value').textContent=game.delayEnabled?String(t.delayCommitted?t.lastDelay:game.delayFor(t,instrumentSpecial?undefined:shownWeapon)+game.pendingItemDelay(t)):'—';
   $('#previous-power').hidden=t.lastPower===null||lobby||game.phase==='ended';$('#previous-power').style.left=t.lastPower===null?'0%':`${t.lastPower}%`;
-  const marker=$('#power-marker');marker.hidden=t.powerMarker==null||lobby;marker.style.left=`${t.powerMarker??0}%`;marker.setAttribute('aria-label',`本局力度记号 ${t.powerMarker??0}%`);marker.dataset.power=String(t.powerMarker??'');
+  powerMarkGesture?.sync();updatePowerMarker(t);
   const quick=game.backpack(t),pendingItems=quick.map((id,slot)=>pendingShotItem(t,slot,id));const quickSignature=quick.map((id,slot)=>`${id}:${id?game.itemUnavailable(id,false,slot):'empty'}`).join('|')+'|'+(instrumentActive&&game.teleporting)+'|'+(instrumentActive&&game.restoring)+'|'+pendingItems.join(',')+'|'+t.id;
   if($('#quick-items').dataset.signature!==quickSignature){$('#quick-items').dataset.signature=quickSignature;$('#quick-items').innerHTML=quick.map((id,slot)=>{
     const pending=pendingItems[slot],queued=pending?ITEMS.find(i=>i.id===pending)!:null;
@@ -333,6 +333,7 @@ function updateUI() {
   if(game.fireLine) $('#field-note').textContent+=` · 火线 +50% · 剩 ${game.fireLineTurnsRemaining} ${modernWeather(game.gameVersion)?'完整轮次':'行动回合'}`;
   $('#minimap-toggle').dataset.helpDescription=`${MAPS.find(m=>m.id===game.config.map)!.sub} ${$('#field-note').textContent} · ${$('#gravity-note').textContent}。轻点折叠或展开，点击地图定位视野。`;
   $('#lobby-overlay').classList.toggle('hidden',!lobby);
+  if(lobby&&!lastPhase.startsWith('lobby:'))updateHome($('#lobby-overlay'),game,config,progression,import.meta.env.BASE_URL);
   const lobbyChanged=document.body.classList.contains('lobby-mode')!==lobby;
   document.body.classList.toggle('lobby-mode',lobby);if(lobbyChanged)requestAnimationFrame(()=>renderer.resize());
   $('#turn-indicator').classList.toggle('hidden',lobby||game.phase==='ended'||game.phase==='handoff');
@@ -356,7 +357,7 @@ function updateUI() {
   angle.style.setProperty('--range-fill',`${(t.angle-t.minAngle)/(t.maxAngle-t.minAngle)*100}%`);power.style.setProperty('--range-fill',`${(t.power-MIN_POWER)/(100-MIN_POWER)*100}%`);
   angle.disabled=!canAdjustAngle();power.disabled=!human;
   $('.control-deck').classList.toggle('inactive',!human);$('.control-deck').classList.toggle('can-prepare-aim',!human&&canAdjustAngle());$<HTMLButtonElement>('#power-meter').disabled=!canMarkPower();
-  $('#power-meter .meter-help').textContent=human?'轻点记号 · 按住蓄力':canAdjustAngle()?'可记力度 · 预设角度':'轻点记号 · 等待行动';skipButton.disabled=!human&&!renderer.touring;
+  $('#power-meter .meter-help').textContent=human?'轻点标记 · 长按拖动':canAdjustAngle()?'可记力度 · 预设角度':'轻点记号 · 等待行动';skipButton.disabled=!human&&!renderer.touring;
   const skipLabel=renderer.touring?'跳过开场巡游':'长按 1 秒跳过回合';
   skipButton.setAttribute('aria-label',skipLabel);skipButton.title=skipLabel+' · F5';skipButton.dataset.helpDescription=skipLabel;
   document.querySelectorAll<HTMLButtonElement>('.step-button, .move-buttons button, .angle-nudge, #face-button, #aim-pad').forEach(b=>b.disabled=b.matches('.angle-nudge,#face-button,#aim-pad')||b.dataset.adjust?.startsWith('angle:')?!canAdjustAngle():!human);if(!canAdjustAngle())angleNudges.cancel();
@@ -609,7 +610,8 @@ function showDialog(type:string) {
   if(type==='log'||type==='settings'){
     const controls=content.querySelector('.snapshot-controls')??content.querySelector('.dialog-primary');
     const button=document.createElement('button');button.type='button';button.className='snapshot-copy';button.textContent='保存本局录像';button.dataset.action='save-replay';button.disabled=(!networkBattle&&!recorder)||!!playback;
-    if(controls?.classList.contains('snapshot-controls'))controls.append(button);else controls?.before(button);
+    const status=document.createElement('p');status.className='replay-save-status';status.setAttribute('role','status');
+    if(controls?.classList.contains('snapshot-controls')){controls.append(button);controls.after(status);}else controls?.before(button,status);
   }
   if(playback||networkBattle)content.querySelectorAll<HTMLButtonElement>('[data-setting]').forEach(button=>button.disabled=true);
 }
@@ -617,9 +619,16 @@ function closeDialog() {const dialog=$<HTMLDialogElement>('#dialog');dialog.clos
 function setReplayAudioPaused(paused:boolean){audio.pause(paused,dialogKeepsMusic&&$<HTMLDialogElement>('#dialog').open);if(!paused&&playback?.charging){audio.startCharge();audio.updateCharge(game.active.power);}}
 const replayTime=(seconds:number)=>`${Math.floor(seconds/60)}:${String(Math.floor(seconds%60)).padStart(2,'0')}`;
 const replayEscape=(value:unknown)=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
-async function saveCurrentReplay(){
-  if((!networkBattle&&!recorder)||playback){toast('先开一局，才能保存本局录像。');return;}
-  try{saveReplay(localStorage,networkBattle?await lan!.document('replay') as BattleReplay:recorder!.export());snapshotFeedback('已保存本局录像，可在主界面播放。');}catch(error){toast((error as Error).message);}
+async function saveCurrentReplay(button:HTMLElement){
+  const status=button.closest('.result-battle,#dialog-content')?.querySelector<HTMLElement>('.replay-save-status');
+  const report=(message:string,error=false)=>{
+    if(!status?.isConnected||(!status.closest('dialog[open]')&&!!status.closest('dialog'))){toast(message);return;}
+    status.dataset.error=String(error);status.textContent=message;
+    if(status.closest('dialog[open]'))(status.parentElement?.querySelector('.dialog-primary')??status).scrollIntoView({block:'nearest'});
+  };
+  if((!networkBattle&&!recorder)||playback){report('先开一局，才能保存本局录像。',true);return;}
+  try{saveReplay(localStorage,networkBattle?await lan!.document('replay') as BattleReplay:recorder!.export());report('已保存本局录像，可在主界面播放。');}
+  catch(error){report((error as Error).message,true);}
 }
 function renderReplayList(content:HTMLElement){
   let clips:BattleReplay[]=[];let error='';try{clips=readReplays(localStorage);}catch(e){error=(e as Error).message;}
@@ -679,7 +688,7 @@ document.addEventListener('click',e=>{
   if(action==='close') closeDialog();
   if(action==='leave-match'){closeDialog();if(playback)leaveReplay();else if(networkBattle)leaveLan();else newMatch(config,false);}
   if(action==='confirm-game-update'){void installPreparedUpdate();return;}
-  if(action==='save-replay')void saveCurrentReplay();
+  if(action==='save-replay')void saveCurrentReplay(target.closest<HTMLElement>('[data-action]')!);
   if(action==='lan-return')lan?.returnToRoom();
   if(action==='lan-leave')leaveLan();
   if(action==='resume') togglePause();
@@ -702,6 +711,7 @@ document.addEventListener('click',e=>{
     else toast(game.itemUnavailable(item,false,slot)||'当前不能使用这件道具。');
   }
 });
+$('#quick-start').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch(config);});
 $('#start-button').addEventListener('click',()=>showDialog('setup'));
 $('#new-game').addEventListener('click',()=>showDialog('setup'));
 $('#sound-button').addEventListener('click',()=>showDialog('settings'));
@@ -763,7 +773,7 @@ $('#power').addEventListener('input',e=>{game.setAim(game.active.angle,Number((e
 $('#face-button').addEventListener('click',()=>{const t=displayTank();adjustDisplayedAim(t.angle,-t.direction);updateUI();});
 function startCharge(pointer:number|null,event?:PointerEvent,startedAt=performance.now()) {
   if(!canControlBattle()||game.active.fallVelocity>0||charge||skipHold) return false;
-  setDrawer(false);charge={pointer,startedAt,previousPower:game.active.power,tank:game.current,touch:event?.pointerType==='touch',audible:false,pointerStartedAt:event?.timeStamp};
+  powerMarkGesture?.reset();setDrawer(false);charge={pointer,startedAt,previousPower:game.active.power,tank:game.current,touch:event?.pointerType==='touch',audible:false,pointerStartedAt:event?.timeStamp};
   audio.unlock();recorder?.cue('charge-wait');game.setAim(game.active.angle,MIN_POWER);updateUI();updateChargePreparation(performance.now());return true;
 }
 function cancelCharge() {
@@ -789,8 +799,8 @@ function finishCharge(maximum=false,event?:PointerEvent) {
 const fireButton=$<HTMLButtonElement>('#fire-button');
 const forceBar=$<HTMLButtonElement>('#power-meter');
 const ownsChargePointer=(e:PointerEvent)=>charge?.pointer===e.pointerId&&(charge.pointerStartedAt===undefined||e.timeStamp>=charge.pointerStartedAt);
-const releaseChargePointer=(e:PointerEvent)=>{if(powerMarkGesture?.owns(e.pointerId))return;if(ownsChargePointer(e)){e.preventDefault();finishCharge(false,e);}};
-const cancelChargePointer=(e:PointerEvent)=>{if(powerMarkGesture?.owns(e.pointerId))return;if(ownsChargePointer(e)){cancelCharge();updateUI();}};
+const releaseChargePointer=(e:PointerEvent)=>{if(ownsChargePointer(e)){e.preventDefault();finishCharge(false,e);}};
+const cancelChargePointer=(e:PointerEvent)=>{if(ownsChargePointer(e)){cancelCharge();updateUI();}};
 for(const control of [fireButton]){
   control.addEventListener('pointerdown',e=>{if(startCharge(e.pointerId,e)){e.preventDefault();try{control.setPointerCapture(e.pointerId);}catch{/* Document release also handles unavailable/lost capture. */}}});
   control.addEventListener('pointerup',releaseChargePointer);
@@ -800,7 +810,19 @@ for(const control of [fireButton]){
 }
 document.addEventListener('pointerup',releaseChargePointer,true);
 document.addEventListener('pointercancel',cancelChargePointer,true);
-powerMarkGesture=installPowerMarkers(forceBar,{allowed:canMarkPower,canCharge:()=>canControlBattle()&&game.active.fallVelocity===0,owner:()=>displayTank().id,mark:(power,owner)=>{game.setPowerMarker(power,owner);updateUI();},start:(e,at)=>startCharge(e.pointerId,e,at),finish:e=>finishCharge(false,e),cancel:()=>{cancelCharge();updateUI();},pending:()=>updateChargePreparation(performance.now())});
+function updatePowerMarker(t:Tank){
+  const marker=$('#power-marker'),preview=powerMarkGesture?.preview??null;
+  const value=preview??t.powerMarker??null;
+  marker.hidden=value===null||game.phase==='lobby';marker.style.left=`${value??0}%`;
+  marker.classList.toggle('adjusting',preview!==null);
+  marker.setAttribute('aria-label',`本局力度记号 ${value??0}%`);
+  marker.dataset.power=String(value??'');
+}
+powerMarkGesture=installPowerMarkers(forceBar,{
+  allowed:canMarkPower,owner:()=>displayTank().id,value:()=>displayTank().powerMarker??null,
+  paint:()=>updatePowerMarker(displayTank()),
+  mark:(power,owner)=>{game.setPowerMarker(power,owner);updateUI();},
+});
 forceBar.addEventListener('contextmenu',e=>e.preventDefault());
 fireButton.addEventListener('contextmenu',e=>e.preventDefault());
 fireButton.addEventListener('click',e=>{if(e.detail===0&&(e as PointerEvent).pointerType!=='touch'&&!charge&&canControlBattle()){audio.unlock();game.fire();updateUI();}});
@@ -915,11 +937,10 @@ window.addEventListener('resize',()=>renderer.resize());
 const chargeFill=$('#charge-fill'),chargeFire=$('#fire-button'),chargeReadout=$('#power-value');
 let lastPreparationFill=-1;
 function updateChargePreparation(now:number){
-  const pendingAt=powerMarkGesture?.pendingStart??null;
-  const elapsed=pendingAt!==null?(now-pendingAt)/1000:charge?(now-charge.startedAt)/1000:playback?.waiting?playback.time-playback.waitingStartedAt:CHARGE_DELAY_SECONDS;
+  const elapsed=charge?(now-charge.startedAt)/1000:playback?.waiting?playback.time-playback.waitingStartedAt:CHARGE_DELAY_SECONDS;
   const duration=charge?CHARGE_DELAY_SECONDS:playback?chargePreparationSeconds(playback.recording.gameVersion):CHARGE_DELAY_SECONDS;
-  const active=Boolean(pendingAt!==null||charge||playback?.waiting||playback?.charging);
-  const preparing=Boolean(pendingAt!==null|| (charge?elapsed<duration:playback?.waiting));
+  const active=Boolean(charge||playback?.waiting||playback?.charging);
+  const preparing=Boolean(charge?elapsed<duration:playback?.waiting);
   const memory=$('#power-memory-fill'),last=displayTank().lastPower;memory.hidden=!active||last===null||game.phase==='lobby'||game.phase==='ended';memory.style.transform=`scaleX(${(last??0)/100})`;
   chargeFire.classList.toggle('charging',active);chargeFire.classList.toggle('charge-preparing',preparing);
   // The button visualizes only preparation; actual shot power belongs to the horizontal meter.
@@ -954,7 +975,7 @@ function frame(now:number) {
   if(networkBattle&&now-lastLanFlush>=1000/40){lastLanFlush=now;lan?.flush();}
   updateSkipHold(now);
   const edge=edgePan.tick(dt);if(!skipHold&&(edge.x||edge.y))renderer.panBy(edge.x*game.motionScale,edge.y*game.motionScale);
-  if(impactProfiler)impactProfiler.measure('scene',()=>renderer.draw(playback?.paused?0:dt*(playback?.speed??1)));else renderer.draw(playback?.paused?0:dt*(playback?.speed??1));dashboard.draw(game,displayTank(),renderer.offsetY,renderer.viewHeight,renderer.offsetX,renderer.viewWidth);
+  if(game.phase!=='lobby'){if(impactProfiler)impactProfiler.measure('scene',()=>renderer.draw(playback?.paused?0:dt*(playback?.speed??1)));else renderer.draw(playback?.paused?0:dt*(playback?.speed??1));dashboard.draw(game,displayTank(),renderer.offsetY,renderer.viewHeight,renderer.offsetX,renderer.viewWidth);}
   const moving=game.movingUntil.findIndex(until=>until>game.elapsed);
   audio.setScene(game.phase==='lobby'?'lobby':game.phase==='ended'?'result':game.config.map,game.phase==='lobby'||game.phase==='ended'?undefined:game.matchBgm?.file??legacyMapBgmFile(game.config.map,game.gameVersion));
   audio.updateMovement(moving>=0&&game.phase==='aiming'&&!game.paused&&!playback?.paused,game.tanks[Math.max(0,moving)].x,game.tanks[game.viewer].x,game.tanks[Math.max(0,moving)].vehicleId,game.active.fuel<=0);

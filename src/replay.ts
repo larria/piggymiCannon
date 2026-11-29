@@ -121,7 +121,7 @@ export function saveReplay(storage:ReplayStorage,recording:BattleReplay){
  validateReplay(recording);const existing=readReplays(storage),list=[recording,...existing.filter(r=>r.id!==recording.id)];
  if(list.length>MAX_RECORDINGS)throw Error('最多保存6局录像，请先删除一局。');
  const encoded=JSON.stringify(list);if(encoded.length>MAX_STORAGE_CHARS)throw Error('录像空间不足，请先删除旧录像；本局尚未保存。');
- try{storage.setItem(REPLAY_STORAGE_KEY,encoded);}catch{throw Error('录像保存失败：本机存储空间不足或未获存储权限。');}
+ try{storage.setItem(REPLAY_STORAGE_KEY,encoded);}catch(error){throw Error(error&&typeof error==='object'&&'name' in error&&error.name==='QuotaExceededError'?'录像保存失败：本机空间已满，请先删除或导出旧录像。':'录像保存失败：当前无法写入本机存储。');}
 }
 export function deleteReplay(storage:ReplayStorage,id:string){
  const list=readReplays(storage).filter(r=>r.id!==id);

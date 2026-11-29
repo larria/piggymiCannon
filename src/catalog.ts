@@ -48,10 +48,10 @@ export const MAPS: { id:MapId; name:string; sub:string; color:string;description
 ];
 export const mapsForVersion=(version:string)=>referenceCalibration(version)?MAPS:MAPS.filter(m=>m.id!=='sky');
 export const DIFFICULTIES: { id:Difficulty; name:string; sub:string; error:number;missChance:number }[] = [
-  { id:'easy', name:'新兵', sub:'默认推荐 · 瞄准误差较大，适合练习', error:115,missChance:0.65 },
-  { id:'normal', name:'老兵', sub:'温和挑战 · 偶尔使用特殊武器', error:75,missChance:0.48 },
-  { id:'hard', name:'精英', sub:'会使用道具与避险，仍有明显射击误差', error:34,missChance:0.36 },
-  { id:'expert', name:'王牌', sub:'会选择射击位置与目标，仍会失手', error:10,missChance:0.16 },
+  { id:'easy', name:'新兵', sub:'适合练习 · 瞄准误差较大，不使用道具', error:115,missChance:0.65 },
+  { id:'normal', name:'老兵', sub:'温和挑战 · 不使用恢复弹', error:75,missChance:0.48 },
+  { id:'hard', name:'精英', sub:'会走位避险，也会治疗自己或队友', error:34,missChance:0.36 },
+  { id:'expert', name:'王牌', sub:'会寻找安全射位，近距离瞄得更准', error:10,missChance:0.16 },
 ];
 export const ALL_WEAPONS=[...WEAPONS,...VEHICLE_WEAPONS];
 const weaponTable=Object.fromEntries(ALL_WEAPONS.map(w=>[w.id,w])) as Record<WeaponId,Weapon>;
@@ -65,7 +65,18 @@ export const MODERN_TRAIL_POINTS=6,MODERN_TRAIL_LENGTH=24,MODERN_TRAIL_ALPHA=.16
 export const itemById = (id:ItemId) => ITEMS.find(i=>i.id===id)!;
 /** Flat depth absorbed by a direct body contact, shared by every weapon. */
 export const DIRECT_DIG_DEPTH_REDUCTION=65;
-export const weaponDamage=(id:WeaponId,version='development')=>originalBallistics(version)&&id!=='missile-normal'&&originalWeapon(id)?sourceMaximum(originalWeapon(id)!.power,originalWeapon(id)!.round):id==='missile-normal'&&!impactPolish(version)?120:id==='mine-special'&&!precisionPolish(version)?320:weaponById(id).damage;
+export function weaponDamage(id:WeaponId,version='development'){
+  if(id==='missile-normal'){
+    if(!impactPolish(version))return 120;
+    const v=version.match(/^v?(\d+)\.(\d+)\.(\d+)/);
+    // Preserve the original balance of saved pre-6.0.3 battles.
+    if(v&&(+v[1]<6||+v[1]===6&&+v[2]===0&&+v[3]<3))return 210;
+  }else if(originalBallistics(version)){
+    const native=originalWeapon(id);
+    if(native)return sourceMaximum(native.power,native.round);
+  }
+  return id==='mine-special'&&!precisionPolish(version)?320:weaponById(id).damage;
+}
 export function weaponDigProfile(id:WeaponId,version='development'){
   const w=weaponById(id),modern=impactPolish(version);
   return {radius:id==='bowl-normal'&&!modern?43:w.digRadius,depth:id==='bowl-normal'&&!modern?40:id==='ion-special'&&!modern?28:w.digDepth};

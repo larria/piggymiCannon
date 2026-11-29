@@ -37,7 +37,7 @@ test('all seven themes color the home, guide, settings and setup while keeping t
   expect(await page.locator('.guide-callout').evaluate(e=>getComputedStyle(e).backgroundColor)).not.toBe(white);
   await page.locator('#close-dialog').click();
 
-  await page.getByRole('button',{name:'进入战场',exact:true}).click();
+  await page.locator('#start-button').click();
   await expect(page.locator('[data-choice="random"]>.icon')).toHaveCSS('color',colors.action);
   await expect(page.locator('.random-map-choice .icon')).toHaveCSS('color',colors.action);
   await expect(page.locator('.paper-select-trigger').first()).toHaveCSS('background-color',white);

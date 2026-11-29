@@ -16,8 +16,9 @@ export async function boot(page:any,combat=true,map="factory",vehicle0="cannon",
  // component's real stylesheet present when instrumenting the current app.
  if(!baselineRef||source('setup.ts').includes("from './web-select'"))await page.addStyleTag({content:source('web-select.css')});
  if(!baselineRef||source('main.ts').includes('./daily-theme.css'))await page.addStyleTag({content:source('daily-theme.css')});
+ if(!baselineRef||source('main.ts').includes('./home.css'))await page.addStyleTag({content:source('home.css')});
  if(!combat)return;
- await page.getByRole('button',{name:'进入战场',exact:true}).click();await page.locator(`[data-choice="${vehicle0}"]`).click();
+ await page.locator('#start-button').click();await page.locator(`[data-choice="${vehicle0}"]`).click();
  await page.locator('[data-owner="1"]').click();await page.locator(`[data-choice="${vehicle1}"]`).click();
  await page.locator('[data-controller="1"]').selectOption('human');await page.locator(`input[name="map"][value="${map}"]`).locator('..').click();
  await page.locator('#turn-timer').selectOption('0');await page.getByRole('button',{name:'开始对局',exact:true}).click();await page.evaluate(()=>(window as any).__qa.renderer.finishTour());await page.waitForFunction(()=>!(window as any).__qa.renderer.touring);

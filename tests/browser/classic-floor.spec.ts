@@ -14,7 +14,7 @@ for(const width of [1194,1210])for(const map of ['factory','temple'])test(`${wid
  await page.screenshot({path:`QA/v3.1.0-floor-${browserName==='webkit'?'webkit-':''}${map}-${width}.png`});expect(errors).toEqual([]);
 });
 test('revised classic previews and facts remain readable inside the compact setup',async({page,browserName})=>{
- await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();await page.locator('.map-notes summary').click();
+ await boot(page,false);await page.locator('#start-button').click();await page.locator('.map-notes summary').click();
  await page.locator('input[name="map"][value="factory"]').locator('..').click();await expect(page.locator('#map-choice-note')).toContainText('连续斜面');await expect(page.locator('#map-choice-note')).toContainText('本作重绘');
  await page.locator('input[name="map"][value="temple"]').locator('..').click();await expect(page.locator('#map-choice-note')).toContainText('蘑菇');await expect(page.locator('#map-choice-note')).toContainText('4像素');await expect(page.locator('canvas[data-map-preview]')).toHaveCount(6);
  await expect.poll(async()=>{const bottom=await page.locator('#deploy-slots').boundingBox();return bottom!.y+bottom!.height;}).toBeLessThanOrEqual(814);

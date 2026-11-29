@@ -12,7 +12,7 @@ export function paintMapOverview(c:CanvasRenderingContext2D,g:Game,width:number,
     for(let y=0;y<=g.worldHeight;y++){
       const at=y*g.land.stride+x,next=y<g.worldHeight&&g.land.mask[at]?(g.land.protectedMask[at]?2:g.config.map==='moon'&&y>branchStart?3:1):0;
       if(next===kind)continue;
-      if(kind){c.fillStyle=kind===2?'#d7bf73':kind===3?'#999879':color;c.fillRect(x/g.worldWidth*width,start/g.worldHeight*height,Math.max(1,8/g.worldWidth*width),Math.max(1.8,(y-start)/g.worldHeight*height));}
+      if(kind){const left=Math.round(x/g.worldWidth*width),right=Math.round((x+8)/g.worldWidth*width);c.fillStyle=kind===2?'#d7bf73':kind===3?'#999879':color;c.fillRect(left,start/g.worldHeight*height,right-left,Math.max(1.8,(y-start)/g.worldHeight*height));}
       kind=next;start=y;
     }
   }

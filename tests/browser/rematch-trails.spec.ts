@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';import {boot} from './qa-app';
 import {Game,makeRng} from '../../src/engine';import {MAPS,ALL_WEAPONS} from '../../src/catalog';import {VEHICLES} from '../../src/vehicles';import {BGM_TRACKS} from '../../src/audio-catalog';import {writeFileSync} from 'node:fs';
 
 for(const width of [1194,1210])test(`${width} iPad repeated rematches keep random preference with fresh reproducible seeds`,async({page})=>{
- test.setTimeout(70000);await page.setViewportSize({width,height:834});await page.addInitScript(()=>{Date.now=()=>52;});await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();await page.locator('input[name="map"][value="random"]').locator('..').click();await page.locator('[data-controller="1"]').selectOption('human');await page.locator('#turn-timer').selectOption('0');await page.getByRole('button',{name:'开始对局',exact:true}).click();
+ test.setTimeout(70000);await page.setViewportSize({width,height:834});await page.addInitScript(()=>{Date.now=()=>52;});await boot(page,false);await page.locator('#start-button').click();await page.locator('input[name="map"][value="random"]').locator('..').click();await page.locator('[data-controller="1"]').selectOption('human');await page.locator('#turn-timer').selectOption('0');await page.getByRole('button',{name:'开始对局',exact:true}).click();
  const results=[];
  for(let n=0;n<10;n++){
   const seed=52+n,map=MAPS[Math.floor(makeRng(seed)()*MAPS.length)];

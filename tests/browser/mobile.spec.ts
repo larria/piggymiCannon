@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 async function start(page:any){
- await page.addInitScript(()=>{Date.now=()=>43;});await page.goto('./');await page.getByRole('button',{name:'进入战场',exact:true}).click();
+ await page.addInitScript(()=>{Date.now=()=>43;});await page.goto('./');await page.locator('#start-button').click();
  await page.locator('[data-choice="bowl"]').click();await page.locator('[data-owner="1"]').click();await page.locator('[data-choice="bowl"]').click();
  await page.locator('input[name="map"][value="coast"]').locator('..').click();await page.locator('#turn-timer').selectOption('0');await page.getByRole('button',{name:'开始对局',exact:true}).click();await expect(page.locator('#fire-button')).toBeEnabled({timeout:10000});
 }
@@ -19,15 +19,15 @@ test('mobile default gestures are cancelled without blocking app events or norma
  await page.screenshot({path:`QA/slots-mobile-${browserName}-mobile-settings-1194x834.png`});
 });
 test('holding force to maximum auto-fires before release and release does not fire again',async({page,browserName})=>{
- await start(page);const bar=await page.locator('#power-meter').boundingBox();await page.mouse.move(bar!.x+100,bar!.y+bar!.height/2);await page.mouse.down();
+ await start(page);const fire=await page.locator('#fire-button').boundingBox();await page.mouse.move(fire!.x+fire!.width/2,fire!.y+fire!.height/2);await page.mouse.down();
  await page.waitForTimeout(2700);await expect(page.locator('#fire-button')).toBeDisabled();await expect(page.locator('#fire-title')).not.toHaveText('蓄力中');
  await page.screenshot({path:`QA/slots-mobile-${browserName}-auto-full-power-1194x834.png`});
  await page.mouse.up();await page.locator('#log-button').click();const log=await page.locator('.battle-log').textContent();expect(log!.match(/咪猪头发射了巨石/g)).toHaveLength(1);
 });
 test('real two-finger aiming and charging survives native pinch suppression',async({page,context,browserName})=>{
  test.skip(browserName!=='chromium','Native multi-touch dispatch uses CDP; WebKit checks gesture guards and real hold separately.');
- await start(page);const dial=await page.locator('#aim-pad').boundingBox(),bar=await page.locator('#power-meter').boundingBox(),session=await context.newCDPSession(page);
- const power={id:1,x:bar!.x+100,y:bar!.y+bar!.height/2},aim={id:2,x:dial!.x+dial!.width/2+15,y:dial!.y+12};
+ await start(page);const dial=await page.locator('#aim-pad').boundingBox(),fire=await page.locator('#fire-button').boundingBox(),session=await context.newCDPSession(page);
+ const power={id:1,x:fire!.x+fire!.width/2,y:fire!.y+fire!.height/2},aim={id:2,x:dial!.x+dial!.width/2+15,y:dial!.y+12};
  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[power]});await page.waitForTimeout(400);
  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[power,aim]});await expect.poll(async()=>Number(await page.locator('#angle-value').textContent())).toBeGreaterThan(50);
  await expect(page.locator('#fire-title')).toHaveText('蓄力中');expect(await page.evaluate(()=>window.visualViewport!.scale)).toBe(1);

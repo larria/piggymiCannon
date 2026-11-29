@@ -4,7 +4,7 @@ const reportPrefix=process.env.PIGGY_DIALOG_REPORT??`QA/v${version}-dialog`;
 for(const [label,width,height] of [['portrait',390,844],['landscape',844,390],['small-landscape',667,375],['tiny-landscape',568,320]] as const)test.describe(label,()=>{
  test.use({viewport:{width,height},isMobile:true,hasTouch:true});
  test(`${label} mobile setup, settings, atlases, recordings and results remain scrollable and usable`,async({page})=>{
-  const rows:any[]=[];await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();
+  const rows:any[]=[];await boot(page,false);await page.locator('#start-button').click();
   const landscape=label.includes('landscape');
   const measure=async(kind:string)=>{const d=await page.locator('#dialog').evaluate(e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,w:r.width,h:r.height,overflow:e.scrollWidth>e.clientWidth+1,scroll:e.scrollHeight,client:e.clientHeight};});expect(d.x).toBeGreaterThanOrEqual(0);expect(d.y).toBeGreaterThanOrEqual(0);expect(d.right).toBeLessThanOrEqual(width);expect(d.bottom).toBeLessThanOrEqual(height);expect(d.overflow,kind).toBe(false);if(landscape)expect(d.w,kind).toBeLessThanOrEqual(width*.72+1);await page.locator('#dialog').evaluate(e=>e.scrollTop=e.scrollHeight);await expect(page.locator('#dialog .dialog-primary')).toBeInViewport();rows.push({kind,...d});};
   await measure('setup');if(process.env.PIGGY_DIALOG_CAPTURE===`${label}-setup`){await page.locator('#dialog').evaluate(e=>e.scrollTop=0);await page.screenshot({path:`${reportPrefix}-${label}-setup.png`,scale:'css'});}

@@ -8,7 +8,7 @@ test('provided PNG portraits and current names stay consistent across iPad setup
  for(const width of [1194,1210]){
   await page.setViewportSize({width,height:834});await page.goto('./');await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
   await page.evaluate(()=>localStorage.removeItem('piggy-settings'));await page.reload();
-  await page.getByRole('button',{name:'进入战场',exact:true}).click();
+  await page.locator('#start-button').click();
   for(const [slot,id] of [[0,'mimi'],[1,'dad']] as const){
    const img=page.locator(`[data-slot="${slot}"] img`);
    await expect(img).toHaveAttribute('data-portrait-primary',`/piggymiCannon/portraits/${id}.png`);

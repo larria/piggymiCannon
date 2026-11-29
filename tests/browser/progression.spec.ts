@@ -25,7 +25,7 @@ test('human record persists after reload; panel tabs and all fourteen achievemen
  await page.screenshot({path:`QA/v${version}-medals-${browserName}-1194.png`,scale:'css'});
 });
 test('setup immediately switches between saved human medal and fixed AI medal for every difficulty',async({page})=>{
- await seedProfiles(page);await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();await page.locator('[data-controller="1"]').selectOption('ai');for(const [difficulty,label] of [['easy','青铜'],['normal','白银'],['hard','黄金'],['expert','王者']]){await page.locator('[data-difficulty="1"]').selectOption(difficulty);await expect(page.locator('[data-slot="1"] .rank-medal')).toHaveAttribute('aria-label',label+'勋章');}await page.locator('[data-controller="1"]').selectOption('human');await expect(page.locator('[data-slot="1"] .rank-medal')).toHaveAttribute('aria-label','白银勋章');
+ await seedProfiles(page);await boot(page,false);await page.locator('#start-button').click();await page.locator('[data-controller="1"]').selectOption('ai');for(const [difficulty,label] of [['easy','青铜'],['normal','白银'],['hard','黄金'],['expert','王者']]){await page.locator('[data-difficulty="1"]').selectOption(difficulty);await expect(page.locator('[data-slot="1"] .rank-medal')).toHaveAttribute('aria-label',label+'勋章');}await page.locator('[data-controller="1"]').selectOption('human');await expect(page.locator('[data-slot="1"] .rank-medal')).toHaveAttribute('aria-label','白银勋章');
 });
 
 test('quota failure retains both human settlements in memory and gives an explicit warning',async({page})=>{

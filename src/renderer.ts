@@ -151,6 +151,7 @@ export class Renderer {
     this.ctx.setTransform(this.ratio,0,0,this.ratio,0,0);
   }
   resize() {
+    if(!this.canvas.clientWidth||!this.canvas.clientHeight)return;
     this.viewWidth=battleViewWidth(this.worldWidth);
     const phone=window.matchMedia('(any-pointer: coarse) and (max-width: 700px), (any-pointer: coarse) and (max-width: 950px) and (max-height: 500px)').matches;
     if(phone&&window.matchMedia('(orientation: landscape)').matches){

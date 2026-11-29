@@ -1,12 +1,13 @@
 import {test,expect} from '@playwright/test';import {boot} from './qa-app';
 for(const width of [390,530,1194,1210,1440])test(`home layout has no text/character overlap at ${width}`,async({page,browserName})=>{
  await page.setViewportSize({width,height:834});await boot(page,false);await expect(page.locator('body')).toHaveClass(/lobby-mode/);
- const data=await page.evaluate(()=>{const intro=document.querySelector('#lobby-overlay')!.getBoundingClientRect(),map=document.querySelector('#battlefield')!.getBoundingClientRect();return {intro:{top:intro.top,bottom:intro.bottom,left:intro.left,right:intro.right},map:{top:map.top,bottom:map.bottom},overflow:document.documentElement.scrollWidth>innerWidth+1,parent:document.querySelector('#lobby-overlay')!.parentElement!.className};});
- expect(data.intro.bottom).toBeLessThanOrEqual(data.map.top);expect(data.overflow).toBe(false);expect(data.parent).toContain('main-shell');
- await page.screenshot({path:`QA/v3.1.0-home-${width}-${browserName}.png`});await page.getByRole('button',{name:'进入战场',exact:true}).click();await expect(page.locator('#turn-timer')).toHaveValue('0');await page.screenshot({path:`QA/v3.1.0-home-setup-${width}-${browserName}.png`});
+ await expect(page.locator('#battlefield')).toBeHidden();
+ const data=await page.evaluate(()=>{const art=document.querySelector('#home-art')!.getBoundingClientRect(),map=document.querySelector('.home-map')!.getBoundingClientRect(),action=document.querySelector('#quick-start')!.getBoundingClientRect();return {artBottom:art.bottom,mapTop:map.top,action:{left:action.left,right:action.right,width:action.width},overflow:document.documentElement.scrollWidth>innerWidth+1};});
+ expect(data.artBottom).toBeLessThan(data.mapTop);expect(data.action.width).toBeGreaterThanOrEqual(100);expect(data.action.left).toBeGreaterThanOrEqual(0);expect(data.action.right).toBeLessThanOrEqual(width);expect(data.overflow).toBe(false);
+ await page.locator('#start-button').click();await expect(page.locator('#turn-timer')).toHaveValue('0');
 });
 test('opening tour freezes a chosen timer, shows all players and returns to the actor',async({page},testInfo)=>{
- await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();await page.locator('[data-enable="2"]').click();await page.locator('[data-enable="3"]').click();await page.locator('#turn-timer').selectOption('45');await page.getByRole('button',{name:'开始对局',exact:true}).click();
+ await boot(page,false);await page.locator('#start-button').click();await page.locator('[data-enable="2"]').click();await page.locator('[data-enable="3"]').click();await page.locator('#turn-timer').selectOption('45');await page.getByRole('button',{name:'开始对局',exact:true}).click();
  const states=[];for(let i=0;i<42;i++){states.push(await page.evaluate(()=>{const q=(window as any).__qa;return {tour:q.renderer.touring,player:q.renderer.tourPlayer,clock:q.game.clock,elapsed:q.game.elapsed,shots:q.game.active.shots};}));await page.waitForTimeout(100);}
  expect(new Set(states.filter(s=>s.tour).map(s=>s.player)).size).toBe(4);expect(states.filter(s=>s.tour).every(s=>s.clock===45&&s.elapsed===0&&s.shots===0)).toBe(true);
  await expect.poll(()=>page.evaluate(()=>(window as any).__qa.renderer.touring)).toBe(false);await expect(page.locator('#fire-button')).toBeEnabled();
@@ -28,5 +29,66 @@ test('backpack icons center and scrollbar theme is shared by all scrolling surfa
 });
 
 test('F5 can skip the opening tour while the engine clock is paused',async({page})=>{
- await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();await page.getByRole('button',{name:'开始对局',exact:true}).click();expect(await page.evaluate(()=>(window as any).__qa.renderer.touring)).toBe(true);await page.keyboard.press('F5');await expect.poll(()=>page.evaluate(()=>(window as any).__qa.renderer.touring)).toBe(false);await expect(page.locator('#fire-button')).toBeEnabled();
+ await boot(page,false);await page.locator('#start-button').click();await page.getByRole('button',{name:'开始对局',exact:true}).click();expect(await page.evaluate(()=>(window as any).__qa.renderer.touring)).toBe(true);await page.keyboard.press('F5');await expect.poll(()=>page.evaluate(()=>(window as any).__qa.renderer.touring)).toBe(false);await expect(page.locator('#fire-button')).toBeEnabled();
+});
+
+test('quick start reuses the last local match after reloading and bypasses setup',async({page})=>{
+ await boot(page,false);
+ const quick=page.getByRole('button',{name:'快速开战',exact:true}),prepare=page.getByRole('button',{name:'准备战斗',exact:true});
+ await expect(quick.locator('svg')).toHaveCount(1);await expect(prepare.locator('svg')).toHaveCount(0);
+ await prepare.click();await page.locator('[data-controller="1"]').selectOption('human');
+ await page.locator('[data-owner="0"]').click();
+ await page.locator('[data-choice="beetle"]').click();
+ await page.locator('#turn-timer').selectOption('45');
+ await page.locator('input[name="map"][value="factory"]').locator('..').click();
+ await page.getByRole('button',{name:'开始对局',exact:true}).click();
+ const settings=()=>page.evaluate(()=>{
+  const {config}=JSON.parse(localStorage.getItem('piggy-settings')!);return {map:config.mapChoice,timer:config.timer,slots:config.slots,seed:config.seed};
+ });
+ const last=await settings();expect(last).toMatchObject({map:'factory',timer:45});expect(last.slots[0].vehicle).toBe('beetle');expect(last.slots[1].controller).toBe('human');
+ await page.reload();
+ await expect(page.locator('#home-map-name')).toHaveText('钢铁工厂');
+ await expect(page.locator('#home-map-time')).toContainText('45 秒');
+ await expect(page.locator('#home-crew-count')).toHaveText('2 人类 · 0 AI');
+ await expect(page.locator('#home-crew-list')).toContainText('甲壳虫');
+ await quick.click();await expect(page.locator('#dialog')).not.toBeVisible();
+ await expect(page.locator('body')).toHaveClass(/combat-mode/);
+ const next=await settings();expect(next).toMatchObject({map:last.map,timer:last.timer,slots:last.slots});expect(next.seed).not.toBe(last.seed);
+ expect(await page.evaluate(()=>{const {game,renderer}=(window as any).__qa;return [game.config.map,game.clock,game.tanks[0].vehicleId,renderer.touring];})).toEqual(['factory',45,'beetle',true]);
+});
+
+test('all four roster entries and the primary actions fit on narrow phones, tablets and desktop',async({page})=>{
+ await page.addInitScript(()=>{
+  localStorage.setItem('piggy-settings',JSON.stringify({slotVersion:1,config:{
+   map:'factory',mapChoice:'factory',timer:45,allowDragon:true,
+   slots:['beetle','missile','dragon','water'].map((vehicle,i)=>({
+    enabled:true,team:i,controller:i===0||i===2?'human':'ai',difficulty:i===1?'hard':'expert',vehicle
+   })),
+  }}));
+ });
+ await boot(page,false);
+ await expect(page.locator('#home-crew-count')).toHaveText('2 人类 · 2 AI');
+ await expect(page.locator('#home-crew-list li')).toHaveCount(4);
+ for(const [width,height] of [[320,680],[390,844],[568,320],[667,375],[844,390],[1024,768],[1131,834],[1194,834],[1512,982]]){
+  await page.setViewportSize({width,height});
+  const layout=await page.evaluate(()=>{
+   const rect=(e:Element)=>{const {left,right,top,bottom,height}=e.getBoundingClientRect();return {left,right,top,bottom,height};};
+   const hero=rect(document.querySelector('.home-hero')!),fuse=rect(document.querySelector('.home-cannonball')!);
+   const crew=rect(document.querySelector('#home-crew-list')!);
+   const rows=[...document.querySelectorAll('#home-crew-list li')].map(row=>({
+    card:rect(row),text:[...row.querySelectorAll('.home-pilot strong,.home-pilot-meta span')].map(rect),
+   }));
+   return {viewport:innerWidth,scroll:document.documentElement.scrollWidth,hero,fuse,crew,rows,actions:[...document.querySelectorAll('.home-actions button')].map(rect)};
+  });
+  expect(layout.scroll,`${width} page scroll width`).toBe(layout.viewport);
+  expect(layout.fuse.right,`${width} title and fuse`).toBeLessThanOrEqual(layout.hero.right);
+  for(const b of layout.actions){
+   expect(b.right,`${width} action width`).toBeLessThanOrEqual(layout.hero.right);
+   expect(b.height,`${width} action height`).toBeGreaterThanOrEqual(height<=500?40:44);
+  }
+  for(const row of layout.rows){
+   expect(row.card.right).toBeLessThanOrEqual(layout.crew.right+.5);
+   for(const b of row.text)expect(b.right,`${width} roster text clipping`).toBeLessThanOrEqual(row.card.right+.5);
+  }
+ }
 });

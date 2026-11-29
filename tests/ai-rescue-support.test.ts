@@ -85,3 +85,28 @@ test('transfer rejects out-of-map/no-platform landings and cannot activate for l
  for(const difficulty of ['easy','normal','hard'] as const){const h=roof(field('coast',difficulty),true);h.active.fuel=0;assert.equal(planAIProtectiveTransfer(h,h.active,true),null);}
  const h=roof(field('coast','expert'),true);h.active.fuel=0;h.active.boost=true;assert.equal(planAIProtectiveTransfer(h,h.active,true),null);h.active.boost=false;h.active.doubleShot=true;assert.equal(planAIProtectiveTransfer(h,h.active,true),null);
 });
+
+test('6.0.3 ace walks above the temple safety net before arming restoration, then waits and fires; replay verifies',()=>{
+ const g=supportField('temple','expert','6.0.3'),t=g.active,start=t.x;
+ t.hp=100;
+ const recorder=new ReplayRecorder(g);
+ let armedAt=-1,armedX=-1;
+ for(let i=0;i<1200&&g.phase==='aiming';i++){
+  g.update(1/120);
+  if(armedAt<0&&g.restoring){armedAt=g.elapsed;armedX=t.x;assert.equal(g.aiMoveGoal,null);assert.equal(t.fallVelocity,0);}
+ }
+ assert.equal(g.phase,'flying');assert.ok(armedX>start+50);assert.equal(t.x,armedX);
+ assert.ok(g.elapsed-armedAt>=.6-1e-8);assert.ok(g.battleSnapshot().events.some(e=>e.type==='ai-support-position'));
+ advanceAction(g);assert.ok(t.hp>100);assert.equal(t.items.repair,0);checkReplay(g,recorder);
+});
+
+test('6.0.3 recruit cannot use any item; veteran cannot restore even for a critical ally',()=>{
+ for(const difficulty of ['easy','normal','hard','expert'] as const){
+  const g=field('coast',difficulty,'6.0.3');
+  for(let x=0;x<=g.worldWidth;x++)g.land.column(x,450,640,true);
+  g.land.rebuild();g.active.hp=100;
+  if(difficulty==='easy')for(const item of ['boost','double','repair','teleport','shield','wind','fuel'] as const)assert.equal(g.useItem(item,true),false);
+  if(difficulty==='normal'){assert.equal(g.useItem('repair',true),false);assert.equal(g.itemUnavailable('boost',true),null);}
+  g.planAI();assert.equal(g.restoring,difficulty==='hard'||difficulty==='expert');
+ }
+});

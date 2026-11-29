@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {Game} from '../src/engine';import {defaultSlots} from '../src/crew';
+import {Game} from '../src/engine';
+import {weaponDamage} from '../src/catalog';import {defaultSlots} from '../src/crew';
 import {permanentPiercingContact,PIERCING_DAMAGE} from '../src/piercing';
 const events=(g:Game,type:string)=>g.battleSnapshot().events.filter(e=>e.type===type);
 function temple(doubled=false,boost=false){
@@ -45,4 +46,20 @@ test('a first-section kill preserves the corpse, concludes remaining terrain exp
 test('a current-state snapshot during a stopped carrier restores the same remaining sections and RNG',()=>{
  const g=temple();g.update(.005);const snapshot=g.battleSnapshot(),h=Game.fromBattleSnapshot(snapshot);assert.ok(g.projectiles[0].penetrations>0);
  for(let i=0;i<60;i++){g.update(.007);h.update(.007);}assert.deepEqual(h.tanks,g.tanks);assert.deepEqual(h.battleSnapshot().rng,g.battleSnapshot().rng);assert.deepEqual(events(h,'impact'),events(g,'impact'));
+});
+
+test('Flyfire keeps the four-hit chain while returning to 120% of its original damage',()=>{
+ assert.equal(weaponDamage('missile-normal','6.0.3'),Math.round(weaponDamage('missile-normal','4.0.1')*1.2));
+ for(const [version,base] of [['6.0.2',210],['6.0.3',144]] as const){
+  const slots=defaultSlots();slots[0].vehicle='missile';slots[1].vehicle='bowl';slots[1].controller='human';
+  const g=new Game({slots,map:'factory',timer:0,seed:52},version);g.start();g.wind=0;
+  g.land.mask.fill(0);g.land.protectedMask.fill(0);
+  for(let x=0;x<g.worldWidth;x++)g.land.column(x,800,g.worldHeight,true);
+  g.land.rebuild();g.tanks.forEach((t,i)=>Object.assign(t,{x:i?900:200,y:782,fallVelocity:0}));
+  assert.ok(g.fire());Object.assign(g.projectiles[0],{x:900,y:700,vx:0,vy:650,age:2});
+  finish(g);
+  const impacts=events(g,'impact').map(e=>e.data.section),damage=events(g,'damage').filter(e=>e.data.target===1);
+  assert.deepEqual(impacts,[1,2,3,4]);assert.equal(damage.length,4);
+  assert.ok(damage.every((e,i)=>e.data.base===base&&(!i||e.data.actual<damage[i-1].data.actual)));
+ }
 });

@@ -22,7 +22,11 @@ test('saving during flight includes future continuation but saving never changes
 test('storage replaces a saved prefix of the same match, reloads, deletes, and handles quotas without losing old clips',()=>{
  const storage=memory(),g=ready(),r=new ReplayRecorder(g);g.update(.02);const first=r.export();saveReplay(storage,first);g.update(.03);saveReplay(storage,r.export());assert.equal(readReplays(storage).length,1);assert.ok(readReplays(storage)[0].duration>first.duration);
  const second={...r.export(),id:'another-match'};saveReplay(storage,second);assert.equal(readReplays(storage).length,2);
- const existing=storage.getItem();assert.throws(()=>saveReplay({getItem:storage.getItem,setItem:()=>{throw Error('quota');}},second),/空间不足/);assert.equal(storage.getItem(),existing);
+ const existing=storage.getItem();
+ const blocked=(name:string)=>({getItem:storage.getItem,setItem:()=>{throw new DOMException('Storage write rejected',name);}});
+ assert.throws(()=>saveReplay(blocked('QuotaExceededError'),second),/本机空间已满/);
+ assert.throws(()=>saveReplay(blocked('SecurityError'),second),/无法写入本机存储/);
+ assert.equal(storage.getItem(),existing);
  deleteReplay(storage,first.id);assert.equal(readReplays(storage)[0].id,second.id);deleteReplay(storage,second.id);assert.equal(readReplays(storage).length,0);r.detach();
 });
 test('new matches do not inherit an operation tape and incompatible or forged operations are rejected',()=>{

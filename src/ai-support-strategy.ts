@@ -43,14 +43,14 @@ function nearbySupports(g:Game,t:Tank){
  }
  return positions;
 }
-export function chooseSupportedAIPosition(g:Game,t:Tank,weapons:WeaponId[],targets:Tank[],best:AIShot){
+export function chooseSupportedAIPosition(g:Game,t:Tank,weapons:WeaponId[],targets:Tank[],best:AIShot,allowWaiting=false){
  if(!usesSupportStrategy(g,t)||t.fallVelocity>0||t.immobile||t.fuel<=0)return null;
  const probe=supportProbe(g),before=probe(t),original=probe({...t,x:best.x,y:best.y});
  if(original.hits===3)return null;
  const positions=[t,...nearbySupports(g,t)],rated=positions.map(position=>({position,reserve:probe(position)})).filter(p=>p.reserve.hits>original.hits||p.reserve.hits===original.hits&&p.reserve.permanent&&!original.permanent);
  rated.sort((a,b)=>(b.reserve.hits*200+Number(b.reserve.permanent)*250-Math.abs(b.position.x-t.x)*.2-b.reserve.fall*.1)-(a.reserve.hits*200+Number(a.reserve.permanent)*250-Math.abs(a.position.x-t.x)*.2-a.reserve.fall*.1));
  for(const {position,reserve} of rated.slice(0,3)){
-  const shot=solveAIShot(g,position,weapons,targets);if(!shot.effective)continue;
+  const shot=solveAIShot(g,position,weapons,targets);if(!shot.effective&&!allowWaiting)continue;
   return {shot,before,original,after:reserve};
  }
  return null;

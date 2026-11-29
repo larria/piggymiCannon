@@ -1,7 +1,9 @@
 export const RELEASE_NOTES=[
- '四种道具装填后可再次点击同一格取消，发射时才消耗。',
- '道具满槽时不会提前拾取；发射腾出空槽后，马上拾取范围内的箱子。',
- '淡化仪表盘生命和蓄力条的刻度，按钮音效单独降低 30%。',
+ '重新设计主页，可沿用上局配置快速开战，也可打开准备战斗重新配置。',
+ '扩大力度刻度的触控区域，整个力度条可用鼠标或触屏长按拖动微调。',
+ 'AI 先走位再用道具；新兵不用道具、老兵不用恢复弹。提高老兵、精英和王牌准头。',
+ '录像保存失败时，在按钮附近说明列表已满或本机空间不足。',
+ '下调飞火普通弹伤害，保留四段递减和挖土。',
 ];
 export function readRelease(value:any):{version:string;notes:string[]}|null{
  if(typeof value?.version!=='string'||!/^v?\d+\.\d+\.\d+$/.test(value.version))return null;

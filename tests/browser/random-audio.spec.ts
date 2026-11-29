@@ -4,7 +4,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 
 for(const width of [1194,1210])test(`${width} iPad random-map setup resolves seeded map, soundtrack, snapshot and rematch`,async({page})=>{
  await page.setViewportSize({width,height:834});await page.addInitScript(()=>{Date.now=()=>52;});await boot(page,false);
- await page.getByRole('button',{name:'进入战场',exact:true}).click();
+ await page.locator('#start-button').click();
  await expect(page.locator('input[name="map"]')).toHaveCount(7);
  await page.locator('input[name="map"][value="random"]').locator('..').click();await page.locator('[data-controller="1"]').selectOption('human');await page.locator('#turn-timer').selectOption('0');
  await expect(page.locator('input[name="map"][value="random"]')).toBeChecked();
@@ -68,7 +68,7 @@ test('all 100 runtime clips cache once and actual random-map music plays offline
  const ranges=await page.evaluate(async size=>{const rows=[];for(const value of ['bytes=-32',`bytes=${size-10}-`,'bytes=999999999-']){const r=await fetch('audio/bgm-lobby.mp3',{headers:{Range:value}});rows.push({status:r.status,bytes:(await r.arrayBuffer()).byteLength});}return rows;},manifest.files.find((r:any)=>r.runtime==='bgm-lobby.mp3').bytes);
  expect(ranges).toEqual([{status:206,bytes:32},{status:206,bytes:10},{status:416,bytes:0}]);
 
- await page.getByRole('button',{name:'进入战场',exact:true}).click();await page.locator('input[name="map"][value="random"]').locator('..').click();await page.locator('[data-controller="1"]').selectOption('human');await page.locator('#turn-timer').selectOption('0');await page.getByRole('button',{name:'开始对局',exact:true}).click();
+ await page.locator('#start-button').click();await page.locator('input[name="map"][value="random"]').locator('..').click();await page.locator('[data-controller="1"]').selectOption('human');await page.locator('#turn-timer').selectOption('0');await page.getByRole('button',{name:'开始对局',exact:true}).click();
  const map=MAPS[Math.floor(makeRng(52)()*MAPS.length)];await expect(page.locator('#map-label')).toContainText(map.name);
  await expect.poll(()=>page.evaluate(track=>(window as any).mediaPlayed.some((m:HTMLMediaElement)=>m.src.endsWith(track)&&!m.paused&&m.currentTime>0),BGM_TRACKS[map.id])).toBe(true);expect(await page.evaluate(()=>'__qa' in window)).toBe(false);
  // Full tracks must remain seekable at their original tail even with no network.

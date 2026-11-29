@@ -5,11 +5,11 @@ import {DIFFICULTIES,aiAimOffset} from '../src/catalog';import {ReplayRecorder,R
 function game(difficulty='expert'){const slots=defaultSlots();slots[0].controller='ai';slots[0].difficulty=difficulty as any;slots.forEach(s=>s.vehicle='cannon');const g=new Game({slots,seed:52,timer:0,fog:false,fireLine:false},'3.2.7');g.start();g.land=new Terrain();for(let x=0;x<=1920;x++)g.land.column(x,450,960);g.land.rebuild();g.tanks.forEach((t,i)=>Object.assign(t,{x:i?850:250,y:432,fallVelocity:0}));g.wind=0;return g;}
 test('first and disrupted shots have larger lapse/error, steady shots approach a difficulty bounded ceiling',()=>{
  for(const d of DIFFICULTIES){const state:AICalibration={stableShots:0,disturbed:false},profiles=[];for(let i=0;i<7;i++){profiles.push(calibrationProfile(d.id,state));advanceCalibration(state);}assert.ok(profiles[0].missChance>profiles[3].missChance);assert.ok(profiles[0].error>profiles[3].error);for(let i=1;i<profiles.length;i++)assert.ok(profiles[i].missChance<=profiles[i-1].missChance);assert.deepEqual(profiles[3],profiles[6]);assert.equal(state.stableShots,AI_STABLE_SHOTS);const disturbed=calibrationProfile(d.id,{stableShots:0,disturbed:true});assert.ok(disturbed.missChance>profiles[0].missChance);}
- assert.equal(calibrationProfile('expert',{stableShots:3,disturbed:false}).ceiling,.77);
+ assert.equal(calibrationProfile('expert',{stableShots:3,disturbed:false},'6.0.2').ceiling,.77);
  const stable=DIFFICULTIES.map(d=>calibrationProfile(d.id,{stableShots:3,disturbed:false}).missChance);assert.ok(stable.every((p,i)=>i===0||p<stable[i-1]));
 });
 test('calibration affects aim offset only, retains seeded draw order and never rolls damage or a hit result',()=>{
- const values=[.35,.9,.5],a=[...values],b=[...values];const baseline=aiAimOffset('expert','cannon-normal',()=>a.shift()!),first=aiAimOffset('expert','cannon-normal',()=>b.shift()!,calibrationProfile('expert',{stableShots:0,disturbed:true}));assert.equal(baseline.miss,false);assert.equal(first.miss,true);assert.ok(Math.abs(first.offset)>100);
+ const values=[.35,.9,.5],a=[...values],b=[...values];const baseline=aiAimOffset('expert','cannon-normal',()=>a.shift()!),first=aiAimOffset('expert','cannon-normal',()=>b.shift()!,calibrationProfile('expert',{stableShots:0,disturbed:true},'6.0.2'));assert.equal(baseline.miss,false);assert.equal(first.miss,true);assert.ok(Math.abs(first.offset)>100);
  const g=game();g.active.aiCalibration={stableShots:3,disturbed:false};const p=g.launch(g.active,'cannon-normal');g.active.aiCalibration={stableShots:0,disturbed:true};assert.equal(g.launch(g.active,'cannon-normal').boost,p.boost);
 });
 test('enemy excavation resets only when slope/landing changes; hp loss, own digging or unrelated terrain do not reset',()=>{
@@ -34,3 +34,15 @@ test('teammate excavation can disturb aim even with friendly damage off; the nex
 });
 
 test('new normal-error calibration preserves old recordings, first-shot penalties and all difficulty ceilings',()=>{const state={stableShots:3,disturbed:false};assert.equal(calibrationProfile('normal',state,'5.0.3').error,75);assert.equal(calibrationProfile('normal',state,'5.0.4').error,70);assert.equal(calibrationProfile('normal',{stableShots:0,disturbed:false},'5.0.4').missChance,.62);assert.equal(calibrationProfile('expert',state,'5.0.4').ceiling,.77);});
+
+test('6.0.3 calibrates by distance and stability, with evenly spaced stable reference targets',()=>{
+ const profile=(level:typeof DIFFICULTIES[number]['id'],stableShots:number,distance:number,disturbed=false)=>calibrationProfile(level,{stableShots,disturbed},'6.0.3',distance);
+ const nominal=[.31,...DIFFICULTIES.slice(1).map(d=>profile(d.id,3,.65).ceiling)];
+ nominal.slice(2).forEach((p,i)=>assert.ok(Math.abs(p-nominal[i+1]-(nominal[1]-nominal[0]))<1e-10));
+ const close=profile('expert',1,.5),far=profile('expert',1,1);
+ assert.ok(close.missChance<=.05);assert.ok(close.missChance<far.missChance);
+ assert.ok(profile('expert',3,.5).missChance<close.missChance);
+ assert.ok(profile('expert',0,.5).missChance>close.missChance);
+ assert.ok(profile('expert',0,.5,true).missChance>profile('expert',0,.5).missChance);
+ const state={stableShots:1,disturbed:false};assert.deepEqual(profile('easy',1,.4),calibrationProfile('easy',state,'6.0.2',.4));
+});

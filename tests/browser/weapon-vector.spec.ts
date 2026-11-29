@@ -9,7 +9,7 @@ test('SVG review covers all weapons, salvos and boosted stars without clipping',
  await page.screenshot({path:`QA/weapon-vector-duke-${browserName}-1194.png`,scale:'css'});
 });
 test('compact owner tabs keep touch targets and enlarged HUD vehicles stay aligned',async({page})=>{
- await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();const sizes=await page.locator('#owner-tabs button').evaluateAll((buttons:HTMLButtonElement[])=>buttons.map(b=>({h:b.getBoundingClientRect().height,overflow:b.scrollWidth>b.clientWidth})));for(const s of sizes){expect(s.h).toBeGreaterThanOrEqual(44);expect(s.h).toBeLessThanOrEqual(45);expect(s.overflow).toBe(false);}
+ await boot(page,false);await page.locator('#start-button').click();const sizes=await page.locator('#owner-tabs button').evaluateAll((buttons:HTMLButtonElement[])=>buttons.map(b=>({h:b.getBoundingClientRect().height,overflow:b.scrollWidth>b.clientWidth})));for(const s of sizes){expect(s.h).toBeGreaterThanOrEqual(44);expect(s.h).toBeLessThanOrEqual(45);expect(s.overflow).toBe(false);}
  await page.getByRole('button',{name:'开始对局',exact:true}).click();const icons=await page.locator('.hud-vehicle').evaluateAll((list:HTMLElement[])=>list.map(e=>({width:e.getBoundingClientRect().width,parent:e.parentElement!.getBoundingClientRect().height,svg:e.querySelector('svg')!.getBoundingClientRect().height})));for(const icon of icons){expect(icon.width).toBe(48);expect(icon.svg).toBeGreaterThan(38);expect(icon.svg).toBeLessThanOrEqual(icon.parent+4);}
 });
 test('every animated battlefield body stays visible, caches are bounded, and repeated frames reuse textures',async({page,browserName})=>{

@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';import {boot} from './qa-app';
 for(const width of [1194,1210])test(`${width} iPad selection BGM respects independent switches and preserves paused battle`,async({page})=>{
- await page.setViewportSize({width,height:834});await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();
+ await page.setViewportSize({width,height:834});await boot(page,false);await page.locator('#start-button').click();
  await expect.poll(()=>page.evaluate(()=>{const a=(window as any).__qa.audio;return !a.selectionMusic.paused&&a.selectionMusic.currentTime>0&&a.music.paused;})).toBe(true);
  await page.screenshot({path:`QA/v2.3.1-selection-music-${width}.png`});
  await page.locator('[data-setup-setting="soundEnabled"]').click();expect(await page.evaluate(()=>(window as any).__qa.audio.selectionMusic.paused)).toBe(false);

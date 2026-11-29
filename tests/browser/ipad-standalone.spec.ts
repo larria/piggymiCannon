@@ -13,7 +13,7 @@ test('iPad standalone reserves the top status bar and uses the recovered bottom 
  await page.addStyleTag({content:'.ios-standalone{--tablet-safe-top:31px}html.ipad-qa-before .combat-mode .main-shell{position:static;height:calc(100lvh - 48px);padding-bottom:0}html.ipad-qa-before .combat-mode .compact-dashboard{grid-template-columns:188px minmax(0,1fr) 156px}html.ipad-qa-before .combat-mode .angle-instrument{width:94px;height:94px}'});
  const top=await page.locator('.site-header').boundingBox();expect(top!.y).toBe(31);
  if(process.env.PIGGY_IPAD_CAPTURE)await page.screenshot({path:`QA/v5.1.5-ipad-home-${browserName}.png`,scale:'css'});
- await page.getByRole('button',{name:'进入战场',exact:true}).click();
+ await page.locator('#start-button').click();
  await page.locator('[data-choice="ion"]').click();await page.locator('input[name="map"][value="temple"]').locator('..').click();
  await page.getByRole('button',{name:'开始对局',exact:true}).click();
  const result=await page.evaluate(()=>{

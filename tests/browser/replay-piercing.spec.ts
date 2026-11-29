@@ -3,7 +3,7 @@ const version=JSON.parse(readFileSync('package.json','utf8')).version;
 for(const width of [1194,1210])test(`${width}: real UI saves a local clip, reloads its library and replays exact shots without changing stats`,async({page,browserName})=>{
  await page.setViewportSize({width,height:834});await boot(page,true,'factory','missile','bowl');
  await page.locator('.quick-items [data-item="double"]').click();await page.locator('#angle').evaluate((el:HTMLInputElement)=>{el.value='40';el.dispatchEvent(new Event('input',{bubbles:true}));});await page.locator('#power').evaluate((el:HTMLInputElement)=>{el.value='45';el.dispatchEvent(new Event('input',{bubbles:true}));});await page.evaluate(()=>(document.activeElement as HTMLElement)?.blur());await page.keyboard.down(' ');await page.waitForTimeout(450);await page.keyboard.up(' ');await page.waitForTimeout(1100);
- await page.locator('.battle-stage [data-dialog="settings"]').click();await page.locator('[data-action="save-replay"]').click();await expect(page.locator('#toast')).toContainText('已保存本局录像');
+ await page.locator('.battle-stage [data-dialog="settings"]').click();await page.locator('[data-action="save-replay"]').click();await expect(page.locator('#dialog .replay-save-status')).toContainText('已保存本局录像');
  const stored=await page.evaluate(()=>{const text=localStorage.getItem('piggy-replays-v1')!,clips=JSON.parse(text);return {clip:clips[0],bytes:new TextEncoder().encode(text).length,stats:localStorage.getItem('piggy-stats'),settings:localStorage.getItem('piggy-settings')};});
  expect(stored.clip.formatVersion).toBe(1);expect(stored.clip.initial.initial.config.map).toBe('factory');expect(stored.clip.commands.length).toBeGreaterThan(20);expect(stored.clip.commands.filter((c:any[])=>c[0]===-2).map((c:any[])=>c[1])).toEqual(['charge-wait','charge-start','charge-stop']);expect(stored.bytes).toBeLessThan(750000);
  const save=await page.locator('[data-action="save-replay"]').boundingBox(),close=await page.locator('.dialog-primary').boundingBox();expect(save!.y+save!.height).toBeLessThan(834);expect(close!.y+close!.height).toBeLessThan(834);
@@ -25,7 +25,7 @@ test('descending Flyfire on a compact permanent mushroom produces four descendin
  expect(report.phase).toBe('resolving');expect(report.rounds).toBe(0);expect(report.impacts.map(e=>e.section)).toEqual([1,2,3,4]);expect(report.damage).toHaveLength(4);for(let i=1;i<4;i++)expect(report.damage[i].requested).toBeLessThan(report.damage[i-1].requested);expect(report.protectedRemaining).toBe(true);await expect(page.locator('#game-overlay')).toBeHidden();await page.waitForTimeout(200);await page.screenshot({path:`QA/v${version}-pierce-temple-${browserName}.png`,scale:'css'});writeFileSync(`QA/v${version}-pierce-temple-${browserName}.json`,JSON.stringify(report,null,2));
 });
 test('unavailable local storage gives an explicit save failure',async({page})=>{
- await page.addInitScript(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='piggy-replays-v1')throw new DOMException('Quota exceeded','QuotaExceededError');return original.call(this,key,value);};});await boot(page);await page.locator('.battle-stage [data-dialog="settings"]').click();await page.locator('[data-action="save-replay"]').click();await expect(page.locator('#toast')).toContainText('录像保存失败');expect(await page.evaluate(()=>localStorage.getItem('piggy-replays-v1'))).toBe(null);
+ await page.addInitScript(()=>{const original=Storage.prototype.setItem;Storage.prototype.setItem=function(key,value){if(key==='piggy-replays-v1')throw new DOMException('Quota exceeded','QuotaExceededError');return original.call(this,key,value);};});await boot(page);await page.locator('.battle-stage [data-dialog="settings"]').click();await page.locator('[data-action="save-replay"]').click();await expect(page.locator('#dialog .replay-save-status')).toContainText('录像保存失败');expect(await page.evaluate(()=>localStorage.getItem('piggy-replays-v1'))).toBe(null);
 });
 test('snapshot copied during playback belongs to the clip, not a different suspended match',async({page})=>{
  await page.addInitScript(()=>Object.defineProperty(navigator.clipboard,'writeText',{value:async text=>(window as any).__replayCopy=text}));await boot(page,true,'factory','cannon','bowl');
@@ -34,4 +34,30 @@ test('snapshot copied during playback belongs to the clip, not a different suspe
  await page.locator('.quick-items [data-item="boost"]').click();await page.locator('.battle-stage [data-dialog="settings"]').click();await page.locator('[data-action="save-replay"]').click();await page.locator('#close-dialog').click();await page.locator('#exit-match').click();await page.locator('[data-action="leave-match"]').click();
  const second=await page.evaluate(()=>{const q=(window as any).__qa;q.newMatch({...q.game.config,map:'temple',mapChoice:'temple'},false);return (window as any).__qa.game.config.seed;});expect(second).not.toBe(first.seed);await page.locator('[data-dialog="replays"]').click();await page.locator('[data-play-replay]').click();await page.keyboard.press('F5');await page.waitForFunction(()=>(window as any).__qa.playback?.done);await expect(page.locator('#replay-status')).toHaveText('播放完毕 · 已校验');await page.locator('.battle-stage [data-dialog="settings"]').click();await page.locator('#copy-battle-snapshot').click();const text=await page.evaluate(()=>(window as any).__replayCopy),snapshot=JSON.parse(text.match(/```json\n([\s\S]*?)\n```/)[1]);
  expect(snapshot.initial.config.seed).toBe(first.seed);expect(snapshot.current.config.seed).toBe(first.seed);expect(snapshot.initial.config.map).toBe('factory');expect(snapshot.current.config.map).toBe('factory');expect(snapshot.current.tanks[0].boost).toBe(true);expect(snapshot.playbackInfo.recordingSeed).toBe(first.seed);expect(text).toContain('当前为录像回放');expect(snapshot.current.config.seed).not.toBe(second);await page.locator('#close-dialog').click();await page.locator('#replay-exit').click();expect(await page.evaluate(()=>(window as any).__qa.game.config.map)).toBe('temple');
+});
+
+test('a full local replay library explains why the save failed in the open settings dialog',async({page})=>{
+ await boot(page);
+ await page.evaluate(()=>{
+  const original=(window as any).__qa.recorder.export();
+  localStorage.setItem('piggy-replays-v1',JSON.stringify(Array.from({length:6},(_,i)=>({...original,id:`${original.id}-${i}`}))));
+ });
+ await page.locator('.battle-stage [data-dialog="settings"]').click();
+ await page.locator('[data-action="save-replay"]').click();
+ const status=page.locator('#dialog .replay-save-status');
+ await expect(status).toHaveText('最多保存6局录像，请先删除一局。');
+ await expect(status).toBeInViewport();
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('piggy-replays-v1')!).length)).toBe(6);
+});
+
+test('a full replay library also reports failure on the result card',async({page})=>{
+ await boot(page);
+ await page.evaluate(()=>{
+  const q=(window as any).__qa;const original=q.recorder.export();
+  localStorage.setItem('piggy-replays-v1',JSON.stringify(Array.from({length:6},(_,i)=>({...original,id:`${original.id}-${i}`}))));
+  q.game.phase='ended';q.game.winner=q.game.active.team;q.game.resultAge=3.5;q.updateUI();
+ });
+ await page.locator('.result-footer [data-action="save-replay"]').click();
+ await expect(page.locator('.result-battle .replay-save-status')).toHaveText('最多保存6局录像，请先删除一局。');
+ await expect(page.locator('.result-battle .replay-save-status')).toBeInViewport();
 });

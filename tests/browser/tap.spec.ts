@@ -9,9 +9,9 @@ async function arrange(page:any,distance=56){
   (window as any).__tapEvents=[];for(const id of ['fire-button','power-meter'])for(const type of ['pointerdown','pointerup','pointercancel','lostpointercapture','click'])document.getElementById(id)!.addEventListener(type,(e:any)=>(window as any).__tapEvents.push({type,pointer:e.pointerId,pointerType:e.pointerType,detail:e.detail,lastPower:g.tanks[0].lastPower,shots:g.tanks[0].shots}));(window as any).__qa.updateUI();
  },distance);
 }
-for(const width of [1194,1210])test(`${width} iPad: native short taps on fire and force meter fire minimum and hit a close enemy`,async({page,browserName})=>{
+for(const width of [1194,1210])test(`${width} iPad: native short taps on fire shoot at minimum and hit a close enemy`,async({page,browserName})=>{
  await page.setViewportSize({width,height:834});const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- for(const id of ['fire-button','power-meter']){
+ for(const id of ['fire-button']){
   await arrange(page,width===1194?56:90);const r=await page.locator('#'+id).boundingBox();await page.touchscreen.tap(r!.x+r!.width/2,r!.y+r!.height/2);
   const shot=await page.evaluate(()=>{const g=(window as any).__qa.game;return {shots:g.tanks[0].shots,power:g.tanks[0].lastPower,events:(window as any).__tapEvents};});expect(shot.shots).toBe(1);expect(shot.power).toBe(1);expect(shot.events.some((e:any)=>e.type==='pointerdown'&&e.pointerType==='touch')).toBe(true);expect(shot.events.some((e:any)=>e.type==='pointerup')).toBe(true);
   await expect.poll(()=>page.evaluate(()=>(window as any).__qa.game.tanks[1].hp),{timeout:8000}).toBeLessThan(920);
@@ -37,13 +37,13 @@ test('a genuine cancellation restores previous power and does not shoot on subse
 });
 test('SPACE and intentional long touch holds retain normal charging and early release',async({page})=>{
  await arrange(page,600);await page.keyboard.down('Space');await page.waitForTimeout(500);await page.keyboard.up('Space');const space=await page.evaluate(()=>(window as any).__qa.game.tanks[0].lastPower);expect(space).toBeGreaterThan(9);expect(space).toBeLessThan(20);
- await arrange(page,600);await page.locator('#power-meter').dispatchEvent('pointerdown',{pointerId:704,pointerType:'touch',bubbles:true});await page.waitForTimeout(500);await page.locator('#power-meter').dispatchEvent('pointerup',{pointerId:704,pointerType:'touch',bubbles:true});const touch=await page.evaluate(()=>(window as any).__qa.game.tanks[0].lastPower);expect(touch).toBeGreaterThan(9);expect(touch).toBeLessThan(20);expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].shots)).toBe(1);
+ await arrange(page,600);await page.locator('#fire-button').dispatchEvent('pointerdown',{pointerId:704,pointerType:'touch',bubbles:true});await page.waitForTimeout(500);await page.locator('#fire-button').dispatchEvent('pointerup',{pointerId:704,pointerType:'touch',bubbles:true});const touch=await page.evaluate(()=>(window as any).__qa.game.tanks[0].lastPower);expect(touch).toBeGreaterThan(9);expect(touch).toBeLessThan(20);expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].shots)).toBe(1);
 });
 test('a battlefield touch continues to aim without firing or changing previous power',async({page})=>{
  await arrange(page);const r=await page.locator('#battlefield').boundingBox();await page.touchscreen.tap(r!.x+r!.width*.65,r!.y+r!.height*.4);expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].shots)).toBe(0);expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].power)).toBe(68);
 });
 test('a full touch hold automatically fires once at 100 before release and late capture loss',async({page})=>{
- await arrange(page,600);await page.locator('#power-meter').dispatchEvent('pointerdown',{pointerId:705,pointerType:'touch',bubbles:true});
+ await arrange(page,600);await page.locator('#fire-button').dispatchEvent('pointerdown',{pointerId:705,pointerType:'touch',bubbles:true});
  await expect.poll(()=>page.evaluate(()=>(window as any).__qa.game.tanks[0].shots),{timeout:5000}).toBe(1);expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].lastPower)).toBe(100);
- await page.locator('#power-meter').dispatchEvent('pointerup',{pointerId:705,pointerType:'touch',bubbles:true});await page.locator('#power-meter').dispatchEvent('lostpointercapture',{pointerId:705,pointerType:'touch',bubbles:true});expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].shots)).toBe(1);expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].lastPower)).toBe(100);
+ await page.locator('#fire-button').dispatchEvent('pointerup',{pointerId:705,pointerType:'touch',bubbles:true});await page.locator('#fire-button').dispatchEvent('lostpointercapture',{pointerId:705,pointerType:'touch',bubbles:true});expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].shots)).toBe(1);expect(await page.evaluate(()=>(window as any).__qa.game.tanks[0].lastPower)).toBe(100);
 });

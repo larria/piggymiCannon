@@ -9,7 +9,7 @@ const APP_VERSION=JSON.parse(readFileSync(new URL('../../package.json',import.me
 async function start(page:any,hotseat=false,map='valley',seed=52,timer='0') {
   await page.addInitScript((value:number)=>{Date.now=()=>value;},seed);
   await page.goto('./');
-  await page.getByRole('button',{name:'进入战场',exact:true}).click();
+  await page.locator('#start-button').click();
   await page.locator('[data-choice="bowl"]').click();
   await page.locator('[data-owner="1"]').click();await page.locator('[data-choice="bowl"]').click();
   if(hotseat)await page.locator('[data-controller="1"]').selectOption('human');
@@ -81,7 +81,7 @@ test('PWA installs its worker and reloads with icons and audio while offline',as
   });
   expect(manifest.name).toBe('咪猪头的疯狂坦克');expect(manifest.orientation).toBe('landscape');
   await context.setOffline(true);await page.reload();
-  await expect(page.getByRole('button',{name:'进入战场',exact:true})).toBeVisible();
+  await expect(page.locator('#start-button')).toBeVisible();
   const assets=await page.evaluate(async()=>Promise.all(['icons/icon-512.png','audio/bgm-stage-00002.mp3','portraits/mimi.png','portraits/dad.png','portraits/fox.png','portraits/fish.png'].map(async path=>(await fetch(path)).ok)));
   expect(assets).toEqual([true,true,true,true,true,true]);
   await context.setOffline(false);
@@ -196,7 +196,7 @@ test('tank selection is remembered and two weapons switch directly without a dia
  await page.locator('#weapon-special').click();await expect(page.locator('#fire-note')).toContainText('小红豆');
  await expect(page.locator('#dialog')).not.toBeVisible();await expect(page.locator('.arsenal')).not.toBeVisible();
  await page.locator('#weapon-normal').click();await expect(page.locator('#fire-note')).toContainText('大铅弹');
- await page.reload();await page.getByRole('button',{name:'进入战场',exact:true}).click();
+ await page.reload();await page.locator('#start-button').click();
  await expect(page.locator('[data-choice="cannon"]')).toHaveClass(/selected/);await expect(page.locator('#vehicle-preview')).toContainText('老土');
  await page.screenshot({path:'QA/slots-regression-tank-selection.png'});
 });
@@ -244,26 +244,26 @@ test('small iPad Pro dashboard fits both 11-inch viewports with useful touch tar
   }
 });
 
-test('force meter charges without drag aiming, saves the shot power and minimap can fold',async({page})=>{
+test('fire button charges the force meter without drag aiming and minimap can fold',async({page})=>{
   await start(page,true);
   await page.locator('#minimap-toggle').click();await expect(page.locator('#minimap')).toBeHidden();
   await expect(page.locator('#minimap-toggle')).toHaveAttribute('aria-expanded','false');
   await page.keyboard.press('Tab');await expect(page.locator('#minimap')).toBeVisible();
   await page.locator('#minimap').click({position:{x:60,y:15}});await page.locator('#minimap-follow').click();
-  const bar=await page.locator('#power-meter').boundingBox(),angle=await page.locator('#angle-value').textContent();
-  await page.mouse.move(bar!.x+30,bar!.y+bar!.height/2);await page.mouse.down();await page.waitForTimeout(700);
+  const fire=await page.locator('#fire-button').boundingBox(),angle=await page.locator('#angle-value').textContent();
+  await page.mouse.move(fire!.x+fire!.width/2,fire!.y+fire!.height/2);await page.mouse.down();await page.waitForTimeout(700);
   await expect.poll(async()=>Number(await page.locator('#power-value').textContent())).toBeGreaterThan(30);
-  await page.mouse.move(bar!.x+200,bar!.y-80,{steps:5});await expect(page.locator('#angle-value')).toHaveText(angle!);
+  await page.mouse.move(fire!.x-200,fire!.y-80,{steps:5});await expect(page.locator('#angle-value')).toHaveText(angle!);
   await page.mouse.up();
   const marker=await page.locator('#previous-power').evaluate(el=>parseFloat(el.style.left));expect(marker).toBeGreaterThan(30);expect(marker).toBeLessThan(70);
   await expect(page.locator('#fire-button')).toBeEnabled({timeout:20000});
 });
 
-test('two touch pointers can aim on the dial while holding the force meter',async({page,context})=>{
+test('two touch pointers can aim on the dial while holding the fire button',async({page,context})=>{
   await start(page);
-  const dial=await page.locator('#aim-pad').boundingBox(),bar=await page.locator('#power-meter').boundingBox();
+  const dial=await page.locator('#aim-pad').boundingBox(),fire=await page.locator('#fire-button').boundingBox();
   const session=await context.newCDPSession(page);
-  const power={id:1,x:bar!.x+100,y:bar!.y+bar!.height/2},aim={id:2,x:dial!.x+dial!.width/2+15,y:dial!.y+12};
+  const power={id:1,x:fire!.x+fire!.width/2,y:fire!.y+fire!.height/2},aim={id:2,x:dial!.x+dial!.width/2+15,y:dial!.y+12};
   await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[power]});await page.waitForTimeout(400);
   await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[power,aim]});
   await expect.poll(async()=>Number(await page.locator('#angle-value').textContent())).toBeGreaterThan(50);
@@ -316,7 +316,7 @@ test('holding exit and pause icons does not accidentally interrupt the match',as
 
 test('six map previews fit the small iPad and disclose sourced facts versus Web redraws',async({page})=>{
  for(const width of [1194,1210]){
-  await page.setViewportSize({width,height:834});await page.goto('./');await page.getByRole('button',{name:'进入战场',exact:true}).click();
+  await page.setViewportSize({width,height:834});await page.goto('./');await page.locator('#start-button').click();
   await expect(page.locator('canvas[data-map-preview]')).toHaveCount(6);
   const previews=await page.locator('canvas[data-map-preview]').evaluateAll((canvases:any[])=>canvases.map(c=>c.toDataURL()));
   expect(new Set(previews).size).toBe(6);

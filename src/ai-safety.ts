@@ -61,7 +61,7 @@ export function shotSafety(g:Game,t:Tank,weapon:WeaponId,angle=t.angle,power=t.p
 }
 /** Prefer the original attack, then small legal variations and reachable firing
  * positions. Never grant fuel or alter a hit/damage/RNG result to make it safe. */
-export function chooseSafeAIShot(g:Game,t:Tank,weapons:WeaponId[],targets:Tank[],preferred:AIShot):AIShot|null{
+export function chooseSafeAIShot(g:Game,t:Tank,weapons:WeaponId[],targets:Tank[],preferred:AIShot,allowMove=true):AIShot|null{
  const risk=(s:AIShot)=>shotSafety(g,{...t,x:s.x,y:s.y},s.weapon,s.angle,s.power,s.direction);
  const safe=(s:AIShot)=>{const r=risk(s);return !r.unsafe&&(r.friendlyCost??0)<=(r.enemyBenefit??0)*1.1;};
  if(safe(preferred)&&(preferred.effective||Math.abs(preferred.x-t.x)>2)&&(risk(preferred).friendlyCost??0)===0)return preferred;
@@ -76,7 +76,7 @@ export function chooseSafeAIShot(g:Game,t:Tank,weapons:WeaponId[],targets:Tank[]
   }
  }
  if(offers.some(s=>s.effective||Math.abs(s.x-t.x)>2))return offers.filter(s=>s.effective||Math.abs(s.x-t.x)>2).sort((a,b)=>b.utility-a.utility)[0];
- for(const position of safeAIPositions(g,t).sort((a,b)=>Math.abs(a.x-t.x)-Math.abs(b.x-t.x))){const shot=solveAIShot(g,position,weapons,targets,0,false);if(shot.effective&&safe(shot))return shot;}
+ if(allowMove)for(const position of safeAIPositions(g,t).sort((a,b)=>Math.abs(a.x-t.x)-Math.abs(b.x-t.x))){const shot=solveAIShot(g,position,weapons,targets,0,false);if(shot.effective&&safe(shot))return shot;}
  return null;
 }
 

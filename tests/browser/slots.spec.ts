@@ -1,7 +1,7 @@
 import {holdSkip} from './hold-skip';
 import {test,expect} from '@playwright/test';import {boot,hold} from './qa-app';
 const prefix='QA/slots';
-const open=async(page:any)=>{await boot(page,false);await page.getByRole('button',{name:'进入战场',exact:true}).click();};
+const open=async(page:any)=>{await boot(page,false);await page.locator('#start-button').click();};
 const activate=async(page:any,n:number)=>{for(let i=2;i<n;i++)await page.locator(`[data-enable="${i}"]`).click();};
 const startSlots=async(page:any)=>{await page.getByRole('button',{name:'开始对局',exact:true}).click();await page.getByRole('button',{name:'跳过开场巡游',exact:true}).click();};
 test('11-inch setup gate: default, three/four seats, flags and sound/safety controls at both sizes',async({page})=>{
@@ -36,7 +36,7 @@ test('production slots persist flags/controllers without resurrecting an empty M
  // Reloading during the initial install cancels WebKit's pending Worker/image fetches.
  await page.evaluate(()=>navigator.serviceWorker.ready);await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
  await page.evaluate(()=>localStorage.removeItem('piggy-settings'));await page.reload();
- await page.getByRole('button',{name:'进入战场',exact:true}).click();await activate(page,4);await page.locator('[data-enable="0"]').click();
+ await page.locator('#start-button').click();await activate(page,4);await page.locator('[data-enable="0"]').click();
  for(const [i,team] of [[1,3],[2,2],[3,1]])await page.locator(`[data-team="${i}"]`).selectOption(String(team));
  await page.locator('[data-controller="1"]').selectOption('human');await page.locator('[data-difficulty="2"]').selectOption('hard');await page.locator('[data-controller="3"]').selectOption('human');await page.locator('#turn-timer').selectOption('0');
  await page.screenshot({path:prefix+'-empty-mimi-three-flags-1210.png'});await startSlots(page);
@@ -46,6 +46,6 @@ test('production slots persist flags/controllers without resurrecting an empty M
  await hold(page,portrait);await expect(page.locator('#portrait-art img')).toHaveAttribute('data-portrait-primary',/portraits\/dad\.png$/);await expect(page.locator('#portrait-saying')).toContainText('大猪头');await page.locator('[data-action="close"]').click();
  await page.locator('.battle-stage [data-dialog="settings"]').click();await page.screenshot({path:prefix+'-general-settings-1210.png'});await page.getByRole('switch',{name:'背景音乐',exact:true}).click();await page.locator('[data-action="close"]').click();
  const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('piggy-settings')!).config);expect(stored.slots.map((s:any)=>s.enabled)).toEqual([false,true,true,true]);expect(stored.mode).toBeUndefined();expect(stored.formation).toBeUndefined();expect(stored.seats).toBeUndefined();
- await page.reload();await page.getByRole('button',{name:'进入战场',exact:true}).click();await expect(page.locator('[data-slot="0"]')).toHaveClass(/empty-slot/);await expect(page.locator('[data-team="1"]')).toHaveValue('3');await expect(page.locator('[data-difficulty="2"]')).toHaveValue('hard');await expect(page.locator('[data-controller="1"]')).toHaveValue('human');
+ await page.reload();await page.locator('#start-button').click();await expect(page.locator('[data-slot="0"]')).toHaveClass(/empty-slot/);await expect(page.locator('[data-team="1"]')).toHaveValue('3');await expect(page.locator('[data-difficulty="2"]')).toHaveValue('hard');await expect(page.locator('[data-controller="1"]')).toHaveValue('human');
  expect(await page.evaluate(()=>'__qa' in window)).toBe(false);expect(errors).toEqual([]);
 });

@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {readFileSync,writeFileSync} from 'node:fs';
 const version=JSON.parse(readFileSync('package.json','utf8')).version;
-const open=async(page:any)=>{await page.goto('./');await page.getByRole('button',{name:'进入战场',exact:true}).click();};
+const open=async(page:any)=>{await page.goto('./');await page.locator('#start-button').click();};
 for(const [name,width,height] of [['pc',1512,982],['ipad',1194,834],['phone-portrait',390,844],['phone-landscape',844,390]] as const){
  test(`web selects ${name}: warm controls, viewport-contained menu, commit, focus and form value`,async({browser,browserName})=>{
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:2,isMobile:name!=='pc',hasTouch:name!=='pc'}),page=await context.newPage();
@@ -27,7 +27,7 @@ test('web select popup stays above modal, cleans up on close/rebuild, and long l
  const team=page.getByRole('combobox',{name:'槽位 1 队旗',exact:true});await team.click();
  const center=await page.getByRole('listbox').evaluate(e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+20)?.closest('[role=listbox]')===e;});expect(center).toBe(true);
  await page.keyboard.press('Escape');await page.keyboard.press('Escape');await expect(page.locator('#dialog')).toBeHidden();await expect(page.getByRole('listbox')).toHaveCount(0);
- await page.getByRole('button',{name:'进入战场',exact:true}).click();await expect(page.locator('.paper-select')).toHaveCount(13);
+ await page.locator('#start-button').click();await expect(page.locator('.paper-select')).toHaveCount(13);
  await page.goto('./weapon-lab.html');await expect(page.getByRole('combobox')).toHaveCount(1);const filter=page.getByRole('combobox');await filter.click();await page.keyboard.press('End');
  await expect(page.getByRole('listbox').getByRole('option',{name:'暴龙',exact:true})).toBeInViewport();await page.keyboard.press('Enter');await expect(page.locator('#lab-tank')).toHaveValue('dragon');await expect(page.locator('[data-weapon]')).toHaveCount(2);await expect(filter).toBeFocused();
 });

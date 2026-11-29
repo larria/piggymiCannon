@@ -1,18 +1,66 @@
-import {CHARGE_DELAY_SECONDS} from './interaction';
 import {markerPercent} from './match-polish';
-export const BAR_HOLD_MS=200;
-export interface PowerMarkerHooks {allowed:()=>boolean;mark:(power:number,owner?:number)=>void;owner?:()=>number;canCharge?:()=>boolean;start:(event:PointerEvent,startedAt:number)=>boolean;finish:(event:PointerEvent)=>void;cancel:()=>void;pending:()=>void;now?:()=>number}
-/** A short release marks; charging starts after30ms; a release within200ms remains a marker tap.
- * Pointer capture loss is not a cancellation, and a moved short tap never marks. */
-export function installPowerMarkers(bar:HTMLElement,hooks:PowerMarkerHooks){
- let state:{event:PointerEvent;start:number;x:number;y:number;holding:boolean;owner?:number}|null=null,timer=0;
- const now=hooks.now??(()=>performance.now());
- const reset=()=>{window.clearTimeout(timer);timer=0;state=null;hooks.pending();};
- const start=()=>{if(!state||state.holding)return;if(!hooks.allowed()||hooks.owner&&state.owner!==hooks.owner()){reset();return;}if(hooks.canCharge?.()===false){timer=0;hooks.pending();return;}const current=state;current.holding=hooks.start(current.event,current.start);if(!current.holding)reset();hooks.pending();};
- const down=(e:PointerEvent)=>{if(e.button!==0||state||!hooks.allowed())return;e.preventDefault();state={event:e,start:now(),x:e.clientX,y:e.clientY,holding:false,owner:hooks.owner?.()};try{bar.setPointerCapture(e.pointerId);}catch{/* Document listeners remain authoritative. */}timer=window.setTimeout(start,CHARGE_DELAY_SECONDS*1000);hooks.pending();};
- const up=(e:PointerEvent)=>{if(!state||state.event.pointerId!==e.pointerId)return;e.preventDefault();if(!state.holding&&now()-state.start>=BAR_HOLD_MS)start();const current=state;if(!current)return;reset();if(current.holding&&e.timeStamp-current.event.timeStamp>=BAR_HOLD_MS)hooks.finish(e);else {if(current.holding)hooks.cancel();if(hooks.allowed()&&(!hooks.owner||current.owner===hooks.owner())&&Math.hypot(e.clientX-current.x,e.clientY-current.y)<=10){const r=bar.getBoundingClientRect();hooks.mark(markerPercent(e.clientX,r.left,r.width),current.owner);}}};
- const cancel=(e:PointerEvent)=>{if(!state||state.event.pointerId!==e.pointerId)return;const holding=state.holding;reset();if(holding)hooks.cancel();};
- const move=(e:PointerEvent)=>{if(state&&now()-state.start<BAR_HOLD_MS&&state.event.pointerId===e.pointerId&&Math.hypot(e.clientX-state.x,e.clientY-state.y)>10){const holding=state.holding;reset();if(holding)hooks.cancel();}};
- bar.addEventListener('pointerdown',down);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',cancel,true);document.addEventListener('pointermove',move,true);
- return {reset,owns:(pointer:number)=>state?.event.pointerId===pointer,get pendingStart(){return state&&!state.holding&&hooks.canCharge?.()!==false?state.start:null;},destroy(){reset();bar.removeEventListener('pointerdown',down);document.removeEventListener('pointerup',up,true);document.removeEventListener('pointercancel',cancel,true);document.removeEventListener('pointermove',move,true);}};
+
+const HOLD_MS=200;
+const TAP_SLOP=12;
+interface MarkerHooks {
+ allowed:()=>boolean;
+ mark:(power:number,owner:number)=>void;
+ owner:()=>number;
+ value:()=>number|null;
+ paint:()=>void;
+}
+interface Press {
+ event:PointerEvent;owner:number;grabbed:number|null;preview:number|null;
+}
+
+/** Tap anywhere to place a mark. Hold to preview a drag and commit on release. */
+export function installPowerMarkers(bar:HTMLElement,hooks:MarkerHooks){
+ let state:Press|null=null,timer=0;
+ const isCurrent=(press:Press)=>hooks.allowed()&&press.owner===hooks.owner();
+ const reset=()=>{
+  const previous=state;
+  window.clearTimeout(timer);state=null;
+  if(previous&&bar.hasPointerCapture(previous.event.pointerId))bar.releasePointerCapture(previous.event.pointerId);
+  if(previous?.preview!=null)hooks.paint();
+ };
+ const sync=()=>{if(state&&!isCurrent(state))reset();};
+ const powerAt=(x:number)=>{const r=bar.getBoundingClientRect();return markerPercent(x,r.left,r.width);};
+ const dragPower=(press:Press,x:number)=>{
+  if(press.grabbed===null)return powerAt(x);
+  const {width}=bar.getBoundingClientRect();
+  // Grabbing near a mark retains its position, and moves it at half speed.
+  return markerPercent(width*press.grabbed/100+(x-press.event.clientX)*.5,0,width);
+ };
+ const preview=(press:Press,x:number)=>{
+  const power=dragPower(press,x);
+  if(power===press.preview)return;
+  press.preview=power;hooks.paint();
+ };
+ bar.addEventListener('pointerdown',e=>{
+  if(e.button!==0||state||!hooks.allowed())return;
+  const r=bar.getBoundingClientRect(),value=hooks.value();
+  const slop=e.pointerType==='mouse'?12:20;
+  const grabbed=value!==null&&Math.abs(e.clientX-(r.left+r.width*value/100))<=slop?value:null;
+  e.preventDefault();
+  const press:Press={event:e,owner:hooks.owner(),grabbed,preview:null};state=press;
+  try{bar.setPointerCapture(e.pointerId);}catch{/* The document listeners also handle uncaptured input. */}
+  timer=window.setTimeout(()=>{sync();if(state===press&&press.preview===null)preview(press,e.clientX);},HOLD_MS);
+ });
+ document.addEventListener('pointermove',e=>{
+  const press=state;if(!press||press.event.pointerId!==e.pointerId)return;
+  if(!isCurrent(press)){reset();return;}
+  if(press.preview!==null||e.timeStamp-press.event.timeStamp>=HOLD_MS){preview(press,e.clientX);return;}
+  if(Math.hypot(e.clientX-press.event.clientX,e.clientY-press.event.clientY)>TAP_SLOP)reset();
+ },true);
+ document.addEventListener('pointerup',e=>{
+  const press=state;if(!press||press.event.pointerId!==e.pointerId)return;
+  e.preventDefault();
+  const edited=press.preview!==null||e.timeStamp-press.event.timeStamp>=HOLD_MS;
+  const moved=Math.hypot(e.clientX-press.event.clientX,e.clientY-press.event.clientY)>TAP_SLOP;
+  const power=edited?dragPower(press,e.clientX):powerAt(e.clientX);
+  reset();
+  if((edited||!moved)&&isCurrent(press)&&power!==hooks.value())hooks.mark(power,press.owner);
+ },true);
+ document.addEventListener('pointercancel',e=>{if(state?.event.pointerId===e.pointerId)reset();},true);
+ return {reset,sync,get preview(){return state?.preview??null;}};
 }
