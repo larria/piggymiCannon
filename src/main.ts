@@ -57,6 +57,7 @@ import {weaponHint} from './weapon-hints';
 import {installControlHints} from './control-hints';
 import {paintMapOverview} from './map-preview';
 import {freshMatchSeed} from './match-seed';
+import {soloBrawlSlots} from './solo-brawl';
 import {updateWindGauge} from './wind-gauge';
 import {DEFAULT_TURN_TIMER,storedTurnTimer,TIMER_PREFERENCE_VERSION} from './turn-timer';
 import {installMapGestures} from './map-gestures';
@@ -80,6 +81,7 @@ config={slots:saved?.slotVersion===1?normalizeSlots(saved?.config?.slots,config.
 if(config.slots.filter(s=>s.enabled).length<2||new Set(config.slots.filter(s=>s.enabled).map(s=>s.team)).size<2)config.slots=defaultSlots();
 config.competition=newCompetition();
 let game=new Game(config,APP_VERSION);config={...game.config};
+let standardSetup:Config|null=null;
 let recorder:ReplayRecorder|null=null,playback:ReplayPlayer|null=null;
 let impactProfiler:ImpactProfiler|null=null;
 let replayReturn:{game:Game;config:Config;recorder:ReplayRecorder|null;statsRecorded:boolean;immersive:boolean}|null=null;
@@ -174,7 +176,7 @@ skipButton.innerHTML=icon('skip-control');skipButton.dataset.helpName='跳过回
 const SKIP_HOLD_MS=1000;
 let skipHold:{game:Game;turn:number;tank:number;input:number|string;startedAt:number}|null=null;
 $('#exit-match').innerHTML=icon('exit');$('#exit-match').setAttribute('aria-label','退出对局');
-$('#exit-match').title='结束当前对局，回到演习场';
+$('#exit-match').title='结束当前对局，返回主界面';
 $('#inventory-toggle').dataset.helpDescription='查看当前坦克的武器、战术道具和炮弹图鉴';
 $('#pause-button').dataset.helpDescription='轻点暂停或继续，暂停时也可重新部署';
 $('#face-button').dataset.helpName='切换炮口朝向';$('#face-button').dataset.helpDescription='轻点切换左右朝向；移动时面向行驶方向，仰角保持不变';
@@ -202,7 +204,12 @@ function paintMapChoices(){
 }
 
 function colorNames(message:string){let text=message.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');for(const t of [...game.tanks].sort((a,b)=>b.name.length-a.name.length))text=text.replaceAll(t.name,nameMarkup(t.name,t.team));return text;}
-function persistSettings() {save('piggy-settings',{config:localBattle?.config??replayReturn?.config??config,soundEnabled:audio.soundEnabled,musicEnabled:audio.musicEnabled,volume:audio.volume,balanceVersion:2,audioVersion:2,slotVersion:1,timerPreferenceVersion:TIMER_PREFERENCE_VERSION});}
+function persistSettings() {save('piggy-settings',{config:standardSetup??localBattle?.config??replayReturn?.config??config,soundEnabled:audio.soundEnabled,musicEnabled:audio.musicEnabled,volume:audio.volume,balanceVersion:2,audioVersion:2,slotVersion:1,timerPreferenceVersion:TIMER_PREFERENCE_VERSION});}
+function setBattlePreference(key:'selfDamage'|'friendlyFire'|'fallDamage'|'powerAssist'|'tankBlocking'|'allowDragon',value:boolean){
+  config[key]=value;
+  if(standardSetup&&!networkBattle&&!playback)standardSetup[key]=value;
+  game.setBattleRule(key,value);
+}
 function updateSound() {const b=$('#sound-button');b.innerHTML=icon(audio.soundEnabled||audio.musicEnabled?'sound':'mute');b.setAttribute('aria-label','声音设置');b.title='分别设置音效与背景音乐';}
 function snapshotFeedback(message:string){
   toast(message);const status=document.querySelector<HTMLElement>('#snapshot-copy-status');
@@ -308,7 +315,7 @@ function updateUI() {
   $('#move-right').setAttribute('aria-label','向右移动，长按持续行驶并转向右侧');
   $('#move-left .icon').style.transform='';
   $('#move-right .icon').style.transform='';
-  $('#mode-label').textContent=networkBattle?'局域网对战':'自定义战场';
+  $('#mode-label').textContent=networkBattle?'局域网对战':config.ruleset==='solo-brawl'?'绝地乱斗':'自定义战场';
   $('#difficulty-label').textContent=`${game.tanks.length} 名炮手 · ${new Set(game.tanks.map(t=>t.team)).size} 面队旗`;
   const hudSignature=game.tanks.map(t=>`${t.id}:${t.crew}:${t.vehicleId}:${t.controller}:${t.difficulty}:${t.team}:${displayMedal(t)}:${displayTitle(t)}`).join('|');
   if(hudSignature!==lastHud){
@@ -385,13 +392,14 @@ function updateUI() {
 
 function positionResult(){
   const layer=$('#game-overlay'),card=layer.querySelector<HTMLElement>('.result');if(!card)return;
+  if(getComputedStyle(layer).position==='fixed')return;
   const sx=layer.clientWidth/renderer.viewWidth,sy=layer.clientHeight/renderer.viewHeight;
   const actors=game.tanks.filter(t=>!t.outOfBounds).map(t=>({x:(t.x-renderer.offsetX-50)*sx,y:(t.y-(t.hp>0?124:28)-renderer.offsetY)*sy,width:100*sx,height:(t.hp>0?154:54)*sy}));
   const mapBox=$('#minimap-panel').getBoundingClientRect(),box=layer.getBoundingClientRect();
   const map={x:mapBox.x-box.x,y:mapBox.y-box.y,width:mapBox.width,height:mapBox.height};
   card.style.position='absolute';card.style.width='620px';
   let placement=chooseResultPosition(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,actors,map);
-  if(placement.overlap>0){card.style.width='460px';const smaller=chooseResultPosition(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,actors,map);if(smaller.overlap<placement.overlap)placement=smaller;else card.style.width='620px';}
+  if(placement.overlap>0){card.style.width='540px';const smaller=chooseResultPosition(layer.clientWidth,layer.clientHeight,card.offsetWidth,card.offsetHeight,actors,map);if(smaller.overlap<placement.overlap)placement=smaller;else card.style.width='620px';}
   card.style.left=`${placement.x}px`;card.style.top=`${placement.y}px`;
 }
 
@@ -439,16 +447,24 @@ function begin() {
   audio.setScene(game.config.map,game.matchBgm?.file??legacyMapBgmFile(game.config.map,game.gameVersion));void audio.preloadForMatch(game.tanks.map(t=>t.vehicleId));
   if(game.fog||game.snow)audio.play('wind');if(game.fireLine)audio.play('firewall');setImmersive(true);lastPhase='';updateUI();
 }
-function newMatch(next:Config,start=true) {
+function newMatch(next:Config,start=true,allowForfeit=true) {
   clearSkipHold();
-  const forfeited=!playback&&game.forfeitHumanSide();if(forfeited)recordStats();
+  const forfeited=allowForfeit&&!playback&&game.forfeitHumanSide();if(forfeited)recordStats();
   if(playback)leaveReplay();
   recorder?.detach();recorder=null;
   cancelCharge();
   audio.resetEffects();
   audio.setSelectionMusic(false);
   audio.pause(false);
-  config={...next,snow:undefined,fog:undefined,fireLine:undefined,seed:freshMatchSeed(Date.now(),playedSeeds),competition:newCompetition()};rankSettlement=[];game=new Game(config,APP_VERSION,undefined,previousBgm);config={...game.config};renderer.setGame(game);refreshImpactProfiler();statsRecorded=false;lastPhase='';lastInventory='';keys.clear();keyboardMove.reset();persistSettings();
+  const seed=freshMatchSeed(Date.now(),playedSeeds),competition=newCompetition();
+  if(start&&next.ruleset==='solo-brawl'){
+    standardSetup??=config;
+    next={...next,slots:soloBrawlSlots(standardSetup.slots,rankIndex(competition.points.mimi??0),seed)};
+  }else{
+    if(next.ruleset==='solo-brawl')next=standardSetup??{...next,ruleset:undefined};
+    standardSetup=null;
+  }
+  config={...next,snow:undefined,fog:undefined,fireLine:undefined,seed,competition};rankSettlement=[];game=new Game(config,APP_VERSION,undefined,previousBgm);config={...game.config};renderer.setGame(game);refreshImpactProfiler();statsRecorded=false;lastPhase='';lastInventory='';keys.clear();keyboardMove.reset();persistSettings();
   $('#battle-message').textContent='新的风，新的可能。';if(start) begin();else {setImmersive(false);updateUI();}if(forfeited)toast('退出对局，己方判负。');
 }
 function togglePause() {
@@ -531,6 +547,13 @@ function leaveLan(){
   if($<HTMLDialogElement>('#dialog').open)closeDialog();
   restoreLocalBattle();
 }
+function returnHome(){
+  if($<HTMLDialogElement>('#dialog').open)closeDialog();
+  if(playback){leaveReplay();return;}
+  const fromLan=networkBattle;
+  if(fromLan)leaveLan();
+  if(game.phase!=='lobby')newMatch(standardSetup??config,false,!fromLan);
+}
 
 function profileClick(event:Event){const equip=(event.target as HTMLElement).closest<HTMLElement>('[data-equip-achievement]');if(equip){const crew=equip.dataset.profileCrew as keyof typeof CREW;if(!CREW[crew])return;const id=equip.dataset.equipAchievement!;try{progression=equipAchievement(progression,crew,progression.profiles[crew].equippedAchievement===id?null:id);try{localStorage.setItem(PROGRESSION_KEY,JSON.stringify(progression));progressionUnsaved=false;}catch{progressionUnsaved=true;toast('本机存储不可用，称号仅在本次打开期间保留。');}$('#dialog-content').innerHTML=progressionMarkup(progression,crew,import.meta.env.BASE_URL);lastHud='';renderer.invalidate();updateUI();}catch(error){toast((error as Error).message);}return;}const button=(event.target as HTMLElement).closest<HTMLElement>('[data-profile]');if(!button)return;const crew=button.dataset.profile as keyof typeof CREW;if(!CREW[crew])return;$('#dialog-content').innerHTML=progressionMarkup(progression,crew,import.meta.env.BASE_URL);}
 function showDialog(type:string) {
@@ -557,13 +580,14 @@ function showDialog(type:string) {
     renderReplayList(content);
   } else if(type==='setup') {
     audio.setSelectionMusic(true);
-    content.innerHTML=setupMarkup(config,import.meta.env.BASE_URL);
+    const setup=standardSetup??config;
+    content.innerHTML=setupMarkup(setup,import.meta.env.BASE_URL);
     $('.setup-header').append(closeButton);
-    setupController=mountSetup(content,{...config,competition:newCompetition()},import.meta.env.BASE_URL,toast,next=>{
+    setupController=mountSetup(content,{...setup,competition:newCompetition()},import.meta.env.BASE_URL,toast,next=>{
       if(lanMode){lanDraft=next;audio.unlock();if(!lan?.start(next))toast('连接尚未就绪，请稍后重试。');return;}
       closeDialog();newMatch(next);
     },{soundEnabled:audio.soundEnabled,musicEnabled:audio.musicEnabled,change:(key,value)=>{
-      if(key==='soundEnabled')audio.setSoundEnabled(value);else if(key==='musicEnabled')audio.setMusicEnabled(value);else if(!lanMode){config[key]=value;game.setBattleRule(key,value);}
+      if(key==='soundEnabled')audio.setSoundEnabled(value);else if(key==='musicEnabled')audio.setMusicEnabled(value);else if(!lanMode)setBattlePreference(key,value);
       updateSound();persistSettings();
     }},lanDraft);
     content.querySelectorAll<HTMLButtonElement>('[data-match-mode]').forEach(button=>button.addEventListener('click',()=>{
@@ -576,7 +600,7 @@ function showDialog(type:string) {
   } else if(type==='update'){
     const release=preparedRelease,notes=release?.notes.length?release.notes:release?.version===APP_VERSION?RELEASE_NOTES:['更新文件已准备好。'];
     content.innerHTML=`<span class="eyebrow">新的炮火已就绪</span><h2>更新游戏${release?` · v${replayEscape(release.version)}`:''}</h2><ul class="update-notes">${notes.map(note=>`<li>${replayEscape(note)}</li>`).join('')}</ul><button id="confirm-game-update" class="button button-dark dialog-primary" data-action="confirm-game-update">安装更新 ${icon('refresh')}</button><button class="text-button" data-action="close">稍后再更新</button>`;
-  } else if(type==='exit') {content.innerHTML=`<span class="eyebrow">暂别这一场炮火</span><h2>回演习场歇一歇？</h2><p class="dialog-intro">${networkBattle?(lan?.slot===0?'离开会关闭房间。':'离开将退出房间；进行中的对局会结束。'):!playback&&abandonmentWinner(game)!==null?'已进入第二完整回合，对方为AI队伍；退出将按己方败局结算积分。':'当前对局会结束，坦克选择与设置会保留。'}</p><button class="button button-dark dialog-primary" data-action="leave-match">回到演习场</button><button class="text-button" data-action="close">继续这场对局</button>`;
+  } else if(type==='exit') {content.innerHTML=`<h2>返回主界面？</h2><p class="dialog-intro">${networkBattle?(lan?.slot===0?'离开会关闭房间。':'离开将退出房间；进行中的对局会结束。'):playback?'将结束本次录像播放。':game.phase==='ended'?'坦克选择与设置会保留。':abandonmentWinner(game)!==null?'已进入第二完整回合，对方为 AI 队伍；退出将按己方败局结算积分。':'当前对局会结束，坦克选择与设置会保留。'}</p><button class="button button-dark dialog-primary" data-action="leave-match">返回主界面</button><button class="text-button" data-action="close">${playback?'继续播放':game.phase==='ended'?'查看结算':'继续这场对局'}</button>`;
   } else if(type==='install') {
     content.innerHTML=`<span class="eyebrow">把战场装进口袋</span><h2>安装到 iPad。</h2><p class="dialog-intro">首次打开并完成离线缓存后，就能从主屏幕直接进入游戏，离线也可以开战。</p><div class="install-art"><img src="${import.meta.env.BASE_URL}icons/icon-192.png" alt="咪猪头坦克图标"/><strong>咪猪头的疯狂坦克</strong></div><ol class="install-steps"><li>用 Safari 打开游戏。</li><li>点击分享按钮，选择「添加到主屏幕」。</li><li>点「添加」，再从主屏幕打开。横过 iPad，就可以开始了。</li></ol><button class="button button-dark dialog-primary" data-action="close">知道啦 ${icon('check')}</button>`;
   } else if(type==='vehicles') {
@@ -623,7 +647,7 @@ function showDialog(type:string) {
     });
     $('#effects-toggle').addEventListener('click',()=>{audio.unlock();audio.setSoundEnabled(!audio.soundEnabled);$('#effects-toggle').classList.toggle('on',audio.soundEnabled);$('#effects-toggle').setAttribute('aria-checked',String(audio.soundEnabled));updateSound();persistSettings();});
     $('#music-toggle').addEventListener('click',()=>{audio.unlock();audio.setMusicEnabled(!audio.musicEnabled);$('#music-toggle').classList.toggle('on',audio.musicEnabled);$('#music-toggle').setAttribute('aria-checked',String(audio.musicEnabled));updateSound();persistSettings();});
-    content.querySelectorAll<HTMLButtonElement>('[data-setting]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.setting as 'selfDamage'|'friendlyFire'|'allowDragon'|'fallDamage'|'powerAssist'|'tankBlocking';config[key]=!config[key];game.setBattleRule(key,!!config[key]);b.classList.toggle('on',!!config[key]);b.setAttribute('aria-checked',String(!!config[key]));persistSettings();}));
+    content.querySelectorAll<HTMLButtonElement>('[data-setting]').forEach(b=>b.addEventListener('click',()=>{const key=b.dataset.setting as Parameters<typeof setBattlePreference>[0];setBattlePreference(key,!config[key]);b.classList.toggle('on',!!config[key]);b.setAttribute('aria-checked',String(!!config[key]));persistSettings();}));
     const volume=$<HTMLInputElement>('#volume');
     volume.addEventListener('input',()=>{
       audio.setVolume(volume.valueAsNumber/100);
@@ -713,11 +737,10 @@ document.addEventListener('click',e=>{
   const dialogButton=target.closest<HTMLElement>('[data-dialog]');if(dialogButton) {showDialog(dialogButton.dataset.dialog!);return;}
   const action=target.closest<HTMLElement>('[data-action]')?.dataset.action;
   if(action==='close') closeDialog();
-  if(action==='leave-match'){closeDialog();if(playback)leaveReplay();else if(networkBattle)leaveLan();else newMatch(config,false);}
+  if(action==='leave-match'||action==='return-home'){returnHome();return;}
   if(action==='confirm-game-update'){void installPreparedUpdate();return;}
   if(action==='save-replay')void saveCurrentReplay(target.closest<HTMLElement>('[data-action]')!);
   if(action==='lan-return')lan?.returnToRoom();
-  if(action==='lan-leave')leaveLan();
   if(action==='resume') togglePause();
   if(action==='handoff') {game.acceptHandoff();audio.unlock();lastPhase='';updateUI();}
   if(action==='rematch') newMatch(config);
@@ -739,6 +762,7 @@ document.addEventListener('click',e=>{
   }
 });
 $('#quick-start').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch(config);});
+$('#solo-brawl').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch({...config,ruleset:'solo-brawl'});});
 $('#start-button').addEventListener('click',()=>showDialog('setup'));
 $('#new-game').addEventListener('click',()=>showDialog('setup'));
 $('#sound-button').addEventListener('click',()=>showDialog('settings'));

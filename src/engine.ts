@@ -49,6 +49,9 @@ import {turnItemPolish} from './turn-item-polish';
 import {significantCrewFall} from './crew-animation';
 import {launchSpeed,minimumPower,MIN_POWER} from './ballistics';
 import {modernSupplyTiming,SUPPLY_APPROACH_SECONDS,SUPPLY_LANDING_SECONDS,type SupplyObservation} from './supply-camera';
+import {makeRng} from './rng';
+import {SOLO_BRAWL_ITEMS,supplyType} from './solo-brawl';
+export {makeRng} from './rng';
 export {WORLD_W,WORLD_H,BOTTOM_Y};
 export {WATER_Y} from './terrain';
 export const FLIGHT_SPEED=1.8;
@@ -56,7 +59,7 @@ export const MAX_CLIMB_ANGLE=60,MAX_STEP_HEIGHT=12;
 export const SHOT_WIND_GAIN=3;
 export const BRIDGE_THICKNESS=180;
 export type Phase = 'lobby' | 'aiming' | 'flying' | 'resolving' | 'supply' | 'handoff' | 'ended';
-export interface Config {competition?:Competition;slots:Slot[];map:MapId;mapChoice?:MapChoice;timer:number;seed:number;fog?:boolean;fireLine?:boolean;snow?:boolean;selfDamage?:boolean;friendlyFire?:boolean;allowDragon?:boolean;fallDamage?:boolean;powerAssist?:boolean;tankBlocking?:boolean }
+export interface Config {ruleset?:'solo-brawl';competition?:Competition;slots:Slot[];map:MapId;mapChoice?:MapChoice;timer:number;seed:number;fog?:boolean;fireLine?:boolean;snow?:boolean;selfDamage?:boolean;friendlyFire?:boolean;allowDragon?:boolean;fallDamage?:boolean;powerAssist?:boolean;tankBlocking?:boolean }
 export interface Tank {
   id:number; name:string;crew:CrewId;slot:number;team:number;controller:'human'|'ai';difficulty:Difficulty; x:number; y:number; hp:number; shield:number; fuel:number;
   angle:number; power:number; direction:number; ammo:Record<WeaponId,number>;
@@ -86,7 +89,6 @@ interface DamageContext {cause:string;weapon?:WeaponId;projectile?:number;impact
 const DAMAGE_CAUSES:Record<string,string>={direct:'直接命中',graze:'爆炸擦中／波及',mine:'地雷',fall:'坠落',out:'掉出战场',poison:'毒箭持续伤害',fire:'火烧',gas:'毒气',sudden:'决胜时刻扣血',unknown:'未标注来源'};
 const RESTORE_KEYS=['config','introLocked','observation','tanks','phase','current','turn','roundNumber','roundPending','windChangeRound','wind','itemCues','clock','selected','projectiles','blasts','fires','gases','mines','crates','texts','paused','winner','elapsed','resultAge','resolveTime','resolveHazardTime','targetX','teleporting','aiTime','fog','fogTurnsRemaining','fireLine','fireLineTurnsRemaining','movingUntil','volleySequence','volleyTargets','heardX','afterSupply','supplySettling','firedBy','aiMoveGoal','aiPending','aiDecision','fallOrigins','projectileSequence','log'] as const;
 export const clamp = (v:number,min:number,max:number) => Math.min(max,Math.max(min,v));
-export function makeRng(seed:number) { let a=seed>>>0; return () => { a+=0x6D2B79F5; let t=a; t=Math.imul(t^t>>>15,t|1); t^=t+Math.imul(t^t>>>7,t|61); return ((t^t>>>14)>>>0)/4294967296; }; }
 
 export class Game {
   matchBgm:MatchBgm|null=null;
@@ -394,13 +396,14 @@ export class Game {
   }
   private createTank(id:number,x:number,seat:Slot,slot:number):Tank {
     const choice=seat.vehicle;
+    const startingItems:readonly ItemId[]=this.config.ruleset==='solo-brawl'?SOLO_BRAWL_ITEMS:TURN_ITEMS;
     const vehicleId=choice?resolveVehicle(choice,this.rng,!(precisionPolish(this.gameVersion)&&seat.controller==='ai')):null,v=vehicleId?vehicleById(vehicleId):null;
     const ammo=Object.fromEntries(ALL_WEAPONS.map(w=>[w.id,v?0:w.ammo])) as Record<WeaponId,number>;
     if(v) {ammo[v.normal]=Infinity;ammo[v.special]=Infinity;}
     return {id,slot,crew:seat.crew,team:seat.team,controller:seat.controller,difficulty:seat.difficulty,name:CREW[seat.crew].name,x,y:this.ground(x)-18,hp:v?.hp??150,shield:0,fuel:100,angle:startingAngle(v?.minAngle??5,v?.maxAngle??175,matchPolish(this.gameVersion)),power:matchPolish(this.gameVersion)&&seat.controller==='human'?this.minimumShotPower:68,direction:id===0?1:-1,
       ammo,...(matchPolish(this.gameVersion)?{powerMarker:null,battleStats:emptyCombat()}:{}),
-      items:Object.fromEntries(ITEMS.map(i=>[i.id,TURN_ITEMS.includes(i.id)?1:0])) as Record<ItemId,number>,
-      ...(modernBackpack(this.gameVersion)?{itemSlots:[...TURN_ITEMS],parachute:null}:{}),
+      items:Object.fromEntries(ITEMS.map(i=>[i.id,startingItems.filter(item=>item===i.id).length])) as Record<ItemId,number>,
+      ...(modernBackpack(this.gameVersion)?{itemSlots:[...startingItems],parachute:null}:{}),
       frozen:0,boost:false,itemUsed:false,fallVelocity:0,fallStart:0,shots:0,damage:0,tactics:2,turnsTaken:0,
       itemReadyTurn:Object.fromEntries(ITEMS.map(i=>[i.id,0])) as Record<ItemId,number>,doubleShot:false,reaction:null,vehicleId,maxHP:v?.hp??150,minAngle:v?.minAngle??5,maxAngle:v?.maxAngle??175,moveSpeed:v?v.movement*1.35:70,moveDistance:v?v.movement*3:100/0.33,nextActionAt:0,lastDelay:v?.waiting??560,poisoned:false,immobile:0,selectedWeapon:v?.normal??'shell',lastPower:null,actionTime:0,movedThisTurn:0,itemDelay:0,delayCommitted:false,outOfBounds:false};
   }
@@ -1266,7 +1269,7 @@ export class Game {
         const reachable=landing?this.traversable(human,landing.x):null;
         // A lower-layer player cannot collect a box resting on the roof above.
         if(start<32||start>this.worldWidth-32||!landing||landing.x<40||landing.x>this.worldWidth-40||!this.stablePlatform(landing.x)||reachable===null||Math.abs(landing.y+14-reachable)>MAX_STEP_HEIGHT||Math.abs(landing.x-human.x)>maxDistance||this.crates.some(c=>Math.abs(c.x-landing.x)<45)) continue;
-        const roll=this.rng(),type=roll<.3?'medical':roll<.5?'double':roll<.65?'transfer':roll<.8?'boost':'homing';
+        const type=supplyType(this.rng(),this.config.ruleset==='solo-brawl');
         this.crates.push({x:start,y:-50,type,falling:true,vy:SUPPLY_START_SPEED,vx:0});if(modernWeather(this.gameVersion)){this.nextSupplyAction=this.turn+(modernBackpack(this.gameVersion)?SUPPLY_INTERVAL_ACTIONS:SUPPLY_ACTION_GAP);this.recordBattle('supply-selection','补给随机兼顾可安全投放的人类炮手',{candidates:candidates.map(t=>t.id),target:human.id,startX:start,landing,nextAction:this.nextSupplyAction});}
         this.emit('crate','补给空降中，回合计时暂停。');break;
       }
@@ -1299,7 +1302,7 @@ export class Game {
       const start=desired-this.supplyLead(this.ground(desired)+50),landing=this.predictSupply(start);
       const reachable=landing?this.traversable(human,landing.x):null;
       if(start<32||start>this.worldWidth-32||!landing||landing.x<40||landing.x>this.worldWidth-40||!this.stablePlatform(landing.x)||reachable===null||Math.abs(landing.y+14-reachable)>MAX_STEP_HEIGHT||Math.abs(landing.x-human.x)>maxDistance||this.crates.some(c=>Math.abs(c.x-landing.x)<45))continue;
-      const roll=this.rng(),type=roll<.3?'medical':roll<.5?'double':roll<.65?'transfer':roll<.8?'boost':'homing';
+      const type=supplyType(this.rng(),this.config.ruleset==='solo-brawl');
       this.crates.push({x:start,y:-50,type,falling:true,vy:SUPPLY_START_SPEED,vx:0,recipient:human.id});
       if(this.scaledSupplyCadence)this.lastSupplyDelivery=this.turn;
       this.recordBattle('supply-selection','补给在对应人类炮手行动前落下',{candidates:scheduled.candidates,target:human.id,startX:start,landing,queuedAction:scheduled.queuedAction,deliveryAction:this.turn,nextAction:Math.max(this.nextSupplyAction,cooldownUntil()),...(this.scaledSupplyCadence?{livingHumans:candidates.length,gapActions:supplyGapForHumans(candidates.length)}:{})});

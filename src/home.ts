@@ -34,10 +34,11 @@ export function homeMarkup(){
   <div class="home-hero">
    <div class="home-copy">
     <h1 id="home-title">集结炮手，<br><span>上战场${burningCannonball}</span></h1>
-    <p>单人练炮、同屏轮流，或和朋友局域网对战。</p>
+    <p>单人练炮、随机组队混战，也能和朋友同屏或联机。</p>
     <div class="home-actions">
      <button id="quick-start" class="button button-dark">快速开战 ${icon('arrow')}</button>
-     <button id="start-button" class="button button-outline">准备战斗</button>
+     <button id="solo-brawl" class="button button-outline">${icon('brawl')} 绝地乱斗</button>
+     <button id="start-button" class="button button-outline">${icon('battle-setup')} 准备战斗</button>
      <button class="button button-outline" data-dialog="replays">${icon('play')} 对局录像</button>
     </div>
    </div>
