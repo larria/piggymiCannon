@@ -1,8 +1,8 @@
-import {profileEyes,goggles,ink,oval,pantMouth,shockMouth,smile,steadyMouth,stroke} from './crew-ink';
+import {profileEyes,goggles,ink,oval,pantMouth,shockMouth,smile,steadyMouth,tauntMouth,stroke} from './crew-ink';
 export type CrewAction='idle'|'move'|'fire'|'hurt'|'win'|'lose'|'parachute'|'fall';
 export function mimiPose(time:number,state:CrewAction){const p=Math.sin(time*(state==='win'?9:state==='move'?15:state==='hurt'?21:5));return {bob:state==='win'?-Math.abs(p)*9:state==='hurt'?p*1.4:state==='move'?p*1.7:p*.65,lean:state==='win'?p*.11:state==='hurt'?p*.095:state==='move'?.07:0,p};}
 export function dadPose(time:number,state:CrewAction){const p=Math.sin(time*(state==='win'?5:state==='move'?10:state==='hurt'?14:3.3));return {bob:state==='win'?-Math.max(0,p)*5:state==='hurt'?p*.8:state==='move'?Math.abs(p)*1.15:p*.42,lean:state==='win'?p*.05:state==='hurt'?-p*.075:state==='move'?.04:0,p};}
-export interface Expression {look:number;closed:boolean;upset:boolean;open:number;ear:number;serious:boolean;cry:boolean;pant:number|null;stunned:boolean;rage:boolean;startled:boolean}
+export interface Expression {look:number;closed:boolean;upset:boolean;open:number;ear:number;serious:boolean;cry:boolean;pant:number|null;stunned:boolean;rage:boolean;startled:boolean;taunt?:boolean}
 const outline='#794f40';
 const mimiEyes=[-5,16] as const;
 function mimiCap(c:CanvasRenderingContext2D){
@@ -48,10 +48,10 @@ function pigFace(c:CanvasRenderingContext2D,e:Expression,dad:boolean){
  }
  const iris=dad?'#4f392c':'#785138';
  profileEyes(c,mimiEyes[0],-2,(dad?3.95:5.5)*(e.startled?1.15:1),iris,e.look,e.closed,e.serious,false,false,e.stunned);
- profileEyes(c,mimiEyes[1],-3,(dad?3.55:4.75)*(e.startled?1.15:1),iris,e.look,e.closed,e.serious,true,false,e.stunned);
+ profileEyes(c,mimiEyes[1],-3,(dad?3.55:4.75)*(e.startled?1.15:1),iris,e.look,e.closed||!!e.taunt,e.serious,true,false,e.stunned);
  if(!e.closed){c.save();stroke(c,dad?'#614534':'#714b3b',dad?1.55:1.2,p=>{if(e.startled)p.translate(0,-3);p.moveTo(-9,e.rage?-10:-8);p.quadraticCurveTo(-6,-9.6,-2,e.rage?-6.5:-8.1);p.moveTo(13,e.rage?-6.6:-8.7);p.quadraticCurveTo(16,-9.8,19,e.rage?-10:-8.5);});c.restore();}
  oval(c,-14,7,dad?6:5,3.1,dad?'#ec9c8d':'#ee958a');
- if(e.startled)shockMouth(c,10,13);else if(e.pant!==null)pantMouth(c,10,13,e.pant);else if(e.serious)steadyMouth(c,9,13);else smile(c,9,12,e.open,e.upset);
+ if(e.taunt)tauntMouth(c,10,13);else if(e.startled)shockMouth(c,10,13);else if(e.pant!==null)pantMouth(c,10,13,e.pant);else if(e.serious)steadyMouth(c,9,13);else smile(c,9,12,e.open,e.upset);
  oval(c,10,4,dad?9.3:8.6,5.7,'#ef9a8c','#ab6656',1.1);oval(c,8,2.5,5.45,2.05,'#f9b5a5');
  oval(c,7,4.9,1.4,1.9,'#944d43');oval(c,13.4,4.1,1.1,1.6,'#944d43');
  if(e.cry){oval(c,-3,.7,2.55,1.45,'#bde7ef');oval(c,15.6,-.6,1.65,1.2,'#bde7ef');}

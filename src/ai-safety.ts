@@ -13,9 +13,10 @@ export const blockedAIShot=(risk:ShotSafety)=>risk.unsafe||(risk.friendlyCost??0
 export function shotSafety(g:Game,t:Tank,weapon:WeaponId,angle=t.angle,power=t.power,direction=t.direction):ShotSafety{
  if(!adaptiveAI(g.gameVersion)||g.restoring||g.teleporting)return {unsafe:false,out:false,fall:0,selfDamage:0,ground:t.y+18,holes:0};
  const shooter={...t,angle,power,direction},holes:Hole[]=[],spec=weaponById(weapon),protectedTanks=g.tanks.filter(b=>b.hp>0&&b.team===t.team).map(b=>b.id===t.id?shooter:b),damage=new Map<number,number>(),enemyDamage=new Map<number,number>();let selfDamage=0,enemyBenefit=0;
- const add=(x:number,y:number,section=0)=>{const native=originalWeapon(weapon,section),axes=native?originalCraterAxes(native.round):excavation(weapon,false,g.gameVersion);
+ const craterScale=g.shotCraterScale(t);
+ const add=(x:number,y:number,section=0)=>{const native=originalWeapon(weapon,section),round=native?Math.round(native.round*craterScale):undefined,axes=round!==undefined?originalCraterAxes(round):excavation(weapon,false,g.gameVersion,craterScale);
   if(!protectedTanks.some(b=>Math.abs(x-b.x)<=axes.radius+18))return;
-  holes.push({x:native?Math.floor(x/3)*3:x,y:native?Math.floor(y/3)*3:y,rx:axes.radius,ry:axes.depth,rows:native?new Map(originalCrater(native.round).map(r=>[r.y,{left:r.left,width:r.width}])):undefined});
+  holes.push({x:native?Math.floor(x/3)*3:x,y:native?Math.floor(y/3)*3:y,rx:axes.radius,ry:axes.depth,rows:round!==undefined?new Map(originalCrater(round).map(r=>[r.y,{left:r.left,width:r.width}])):undefined});
  };
  for(const ray of fixedAnglePredictor(g,shooter,weapon)(power)){
   selfDamage+=ray.hits.find(h=>h.body.tank.id===t.id)?.damage??0;

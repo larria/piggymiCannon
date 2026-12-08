@@ -8,8 +8,7 @@ export function paintTurnMarker(c:CanvasRenderingContext2D,x:number,y:number,col
 }
 
 export const TURN_MARKER_Y=-126;
-// Leave a slot for a tactical ticket between the ring and the portrait.
-export const SKIP_RING_Y=-176;
+export const SKIP_RING_Y=TURN_MARKER_Y;
 export function paintSkipRing(c:CanvasRenderingContext2D,x:number,y:number,color:string,progress:number){
  const top=-Math.PI/2,tau=Math.PI*2;
  c.save();c.translate(x,y);c.lineCap='round';

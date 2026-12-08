@@ -94,3 +94,32 @@
  .lobby-mode .top-nav .nav-link{display:inline-flex;align-items:center;min-height:37px;font-size:12px}
  .lobby-mode .nav-link.active:after{bottom:3px}
 }
+.home-actions{max-width:320px}
+.home-actions #quick-start{grid-column:1/-1}
+.home-actions #boss-hunt{background:var(--theme-soft);border-color:var(--theme-edge)}
+.home-actions #boss-hunt:hover{background:var(--theme-wash)}
+.home-actions #boss-hunt .icon{color:var(--theme-action)}
+@media (max-width:660px){
+ .home-actions{width:100%}
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:660px){
+ .lobby-mode .main-shell{padding-top:10px}
+ .home-hero{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}
+ .home-copy{padding:12px 0 12px 14px}
+ .home-copy h1{font-size:clamp(27px,5.5vw,38px)}
+ .home-copy p{margin:7px 0 9px;font-size:11px}
+ .home-actions .button,.home-actions #quick-start{min-height:34px}
+ .home-illustration{margin-top:0}
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:660px){
+ .lobby-mode .site-header{grid-template-columns:auto minmax(0,1fr) auto;align-items:center;column-gap:14px}
+ .lobby-mode .brand,.lobby-mode .header-tools{min-height:48px}
+ .lobby-mode .top-nav{grid-column:2;grid-row:1;justify-self:center;gap:12px}
+ .lobby-mode .top-nav .nav-link{min-height:40px;white-space:nowrap}
+}
+@media (orientation:landscape) and (max-height:500px) and (max-width:465px){
+ .lobby-mode .site-header{column-gap:7px}
+ .lobby-mode .top-nav{gap:5px}
+ .lobby-mode .top-nav .nav-link{font-size:10px;padding-inline:0}
+ .lobby-mode .brand-type{font-size:11px}
+}

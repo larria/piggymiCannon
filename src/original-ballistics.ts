@@ -34,8 +34,15 @@ export function originalCrater(round:number):readonly CraterRow[]{
 const axes=new Map<number,{radius:number;depth:number}>();
 export function originalCraterAxes(round:number){const old=axes.get(round);if(old)return old;const rows=originalCrater(round);const value= {radius:Math.max(...rows.flatMap(r=>[-r.left,r.left+r.width]))*SOURCE_CELL,depth:Math.max(...rows.map(r=>Math.abs(r.y)))*SOURCE_CELL};axes.set(round,value);return value;}
 for(const id of Object.keys(ORIGINAL_TANKS) as VehicleId[])for(const slot of ['normal','special'] as const)for(let i=0;i<(id==='missile'&&slot==='normal'?4:1);i++)originalCraterAxes(originalWeapon(`${id}-${slot}`,i)!.round);
-export function sourceDamagePoint(t:{x:number;y:number},slope:number,weapon?:WeaponId,version='4.0.5'){const foot=weapon==='mine-special'||weapon==='ion-special',y=foot?18:18-SOURCE_BODY_HEIGHT;if(referenceCalibration(version))return {x:t.x,y:t.y+y};return {x:t.x-Math.sin(slope)*y,y:t.y+Math.cos(slope)*y};}
-export function sourceDistance(t:{x:number;y:number},x:number,y:number,slope:number,weapon?:WeaponId,version='4.0.5'){const p=sourceDamagePoint(t,slope,weapon,version);const d=Math.hypot(Math.floor(x/SOURCE_CELL)-Math.floor(p.x/SOURCE_CELL),Math.floor(y/SOURCE_CELL)-Math.floor(p.y/SOURCE_CELL));return weapon==='sea-special'?(Math.hypot(x-p.x,y-p.y)<=1?0:Math.max(1,d)):d;}
+export function sourceDamagePoint(t:{x:number;y:number;bodyScale?:number},slope:number,weapon?:WeaponId,version='4.0.5'){const foot=weapon==='mine-special'||weapon==='ion-special',y=foot?18:18-SOURCE_BODY_HEIGHT*(t.bodyScale??1);if(referenceCalibration(version))return {x:t.x,y:t.y+y};return {x:t.x-Math.sin(slope)*y,y:t.y+Math.cos(slope)*y};}
+export function sourceDistance(t:{x:number;y:number;bodyScale?:number},x:number,y:number,slope:number,weapon?:WeaponId,version='4.0.5'){const p=sourceDamagePoint(t,slope,weapon,version);
+ // Measure against the top of the enlarged hull, accounting for its wider roof.
+ if(t.bodyScale&&referenceCalibration(version)){
+  const dx=Math.max(0,Math.abs(x-t.x)-(t.bodyScale-1)*SOURCE_BODY_WIDTH/2),dy=y-p.y;
+  const d=Math.hypot(Math.floor(dx/SOURCE_CELL),Math.abs(dy)/SOURCE_CELL);
+  return weapon==='sea-special'?(Math.hypot(dx,dy)<=1?0:Math.max(1,d)):d;
+ }
+ const d=Math.hypot(Math.floor(x/SOURCE_CELL)-Math.floor(p.x/SOURCE_CELL),Math.floor(y/SOURCE_CELL)-Math.floor(p.y/SOURCE_CELL));return weapon==='sea-special'?(Math.hypot(x-p.x,y-p.y)<=1?0:Math.max(1,d)):d;}
 export function sourceFalloff(distance:number,round:number){const radius=sourceRadius(round);return distance>=radius?0:Math.max(0,Math.floor(radius-distance)/Math.floor(radius));}
 
 export function sourceDamage(power:number,round:number,distance:number,defence=100,boost=1){const gap=Math.max(0,Math.floor(sourceRadius(round)-distance));return Math.trunc(Math.trunc(gap*Math.floor(power*boost)/round)*100/defence);}

@@ -9,14 +9,14 @@ import {sourceRangeModel,sourceRange,launchGravityMultiplier} from './source-ran
 import {groundOrbital,vectorProjectiles} from './weapon-presentation';
 import {backgroundMarkers} from './background-markers';
 import {chooseMapBgm,restoreMapBgm,randomMapMusic,type MatchBgm,type PreviousMapBgm} from './map-music';
-import {originalBallistics,originalWeapon,originalCrater,originalCraterAxes,ORIGINAL_TANKS,sourceMaximum,sourceDistance,sourceDamage} from './original-ballistics';
+import {originalBallistics,originalWeapon,originalCrater,originalCraterAxes,ORIGINAL_TANKS,SOURCE_BODY_WIDTH,SOURCE_BODY_HEIGHT,sourceMaximum,sourceDistance,sourceDamage} from './original-ballistics';
 import {gradedAIRestoration,needsAIRestoration,planAIRestoration} from './ai-restoration';
 import {abandonmentWinner} from './exit-rules';
 import {ellipseExcavation,precisionPolish,impactPolish,matchPolish,startingAngle} from './match-polish';
 import {playerSupplyTiming,rankIndex,aiRank,emptyCombat,type Competition,type MatchProgress,type CombatMetrics} from './progression';
 import {restoreFraction,restoreRadius,persistentShotItems,reserveShotItems,type QueuedShotItems,FIRST_SUPPLY_CHANCE,FIRST_SUPPLY_ROUND,SUPPLY_ACTION_GAP} from './item-combos';
 import {sourceHoming,homingProbe,sourceHomingVelocity,SOURCE_HOMING_RADIUS} from './source-homing';
-import {modernBackpack,backpackSlots,takeBackpackItem,putBackpackItem,SUPPLY_INTERVAL_ACTIONS} from './backpack';
+import {modernBackpack,backpackSlots,takeBackpackItem,putBackpackItem,BACKPACK_SIZE,SUPPLY_INTERVAL_ACTIONS} from './backpack';
 import {calibrationProfile,calibrationDisturbed,advanceCalibration,type AICalibration} from './ai-calibration';
 import {buildCoastMap} from './coast-map';
 import {buildSkyCity} from './sky-city';
@@ -50,6 +50,7 @@ import {significantCrewFall} from './crew-animation';
 import {launchSpeed,minimumPower,MIN_POWER} from './ballistics';
 import {modernSupplyTiming,SUPPLY_APPROACH_SECONDS,SUPPLY_LANDING_SECONDS,type SupplyObservation} from './supply-camera';
 import {makeRng} from './rng';
+import {BOSS_TEAM,BOSS_HP,BOSS_SCALE,BOSS_DAMAGE,BOSS_CRATER,BOSS_SHELL_REACH,BOSS_SHELL_PERIMETER} from './boss-hunt';
 import {SOLO_BRAWL_ITEMS,supplyType} from './solo-brawl';
 export {makeRng} from './rng';
 export {WORLD_W,WORLD_H,BOTTOM_Y};
@@ -59,19 +60,19 @@ export const MAX_CLIMB_ANGLE=60,MAX_STEP_HEIGHT=12;
 export const SHOT_WIND_GAIN=3;
 export const BRIDGE_THICKNESS=180;
 export type Phase = 'lobby' | 'aiming' | 'flying' | 'resolving' | 'supply' | 'handoff' | 'ended';
-export interface Config {ruleset?:'solo-brawl';competition?:Competition;slots:Slot[];map:MapId;mapChoice?:MapChoice;timer:number;seed:number;fog?:boolean;fireLine?:boolean;snow?:boolean;selfDamage?:boolean;friendlyFire?:boolean;allowDragon?:boolean;fallDamage?:boolean;powerAssist?:boolean;tankBlocking?:boolean }
+export interface Config {ruleset?:'solo-brawl'|'boss-hunt';competition?:Competition;slots:Slot[];map:MapId;mapChoice?:MapChoice;timer:number;seed:number;fog?:boolean;fireLine?:boolean;snow?:boolean;selfDamage?:boolean;friendlyFire?:boolean;allowDragon?:boolean;fallDamage?:boolean;powerAssist?:boolean;tankBlocking?:boolean }
 export interface Tank {
   id:number; name:string;crew:CrewId;slot:number;team:number;controller:'human'|'ai';difficulty:Difficulty; x:number; y:number; hp:number; shield:number; fuel:number;
   angle:number; power:number; direction:number; ammo:Record<WeaponId,number>;
   items:Record<ItemId,number>; frozen:number; boost:boolean; itemUsed:boolean;
   fallVelocity:number; fallStart:number; shots:number; damage:number;
   tactics:number; turnsTaken:number; itemReadyTurn:Record<ItemId,number>;
-  doubleShot:boolean;reaction:{kind:'direct'|'graze'|'fall';remaining:number}|null;
+  doubleShot:boolean;reaction:{kind:'direct'|'graze'|'fall';remaining:number;bullseye?:true}|null;
   vehicleId:VehicleId|null;maxHP:number;minAngle:number;maxAngle:number;moveSpeed:number;moveDistance:number;nextActionAt:number;lastDelay:number;poisoned:boolean;immobile:number;
   selectedWeapon:WeaponId;lastPower:number|null;poisonOwner?:number;actionTime:number;movedThisTurn:number;itemDelay:number;delayCommitted:boolean;outOfBounds:boolean;
 }
 export interface DefeatPose {x:number;y:number;slope:number;direction:number}
-export interface Tank {queuedShot?:QueuedShotItems;powerMarker?:number|null;battleStats?:CombatMetrics;defeatCause?:string;aiCalibration?:AICalibration;aiStuck?:AIStuckState;defeat?:DefeatPose|null;deathResolved?:boolean;itemSlots?:(ItemId|null)[];parachute?:{projectile?:number;startedAt:number}|null}
+export interface Tank {boss?:true;bodyScale?:number;queuedShot?:QueuedShotItems;powerMarker?:number|null;battleStats?:CombatMetrics;defeatCause?:string;aiCalibration?:AICalibration;aiStuck?:AIStuckState;defeat?:DefeatPose|null;deathResolved?:boolean;itemSlots?:(ItemId|null)[];parachute?:{projectile?:number;startedAt:number}|null}
 export interface Projectile { x:number; y:number; vx:number; vy:number; weapon:WeaponId; owner:number; age:number; bounces:number; drillY:number|null; sub:boolean; boost:number; trail:{x:number;y:number}[];delay:number;echo:boolean;fireBoosted:boolean;homing:boolean;penetrations:number;scale:number;phase:number;lockAge:number;lockX:number;lockY:number;lockTarget:number|null;volley:number;weaveX:number;weaveY:number;hitCooldown:number;mineArmed:boolean;digBoost:number;rage:boolean;transfer?:boolean;aimOffsetX?:number;aimOffsetY?:number }
 export interface Particle { x:number; y:number; vx:number; vy:number; life:number; maxLife:number; size:number; color:string }
 export interface Blast { damageRadius?:number;healing?:boolean;x:number;y:number;radius:number;life:number;maxLife:number;color:string;weapon?:WeaponId }
@@ -109,6 +110,7 @@ export class Game {
   /** Render-only timestamps. They never alter simulation state, RNG or replay digests. */
   private readonly crewCheers=new Map<number,number>();
   private readonly crewShocks=new Map<number,number>();
+  private bossTauntAt=-Infinity;
   private readonly crewImpactDamage=new Map<number,{action:number;damage:number}>();
   private crewMoodAge(times:Map<number,number>,id:number,duration:number){const age=this.elapsed-(times.get(id)??Infinity);return age>=0&&age<duration?age:null;}
   crewCheerAge(id:number){return this.tanks[id]?.hp>0&&!this.tanks[id].outOfBounds?this.crewMoodAge(this.crewCheers,id,1.9):null;}
@@ -129,6 +131,16 @@ export class Game {
       if(t.team===target.team&&t.id!==target.id)mark(this.crewShocks,t.id);
       else if(attacker&&attacker.team!==target.team&&t.team===attacker.team&&t.id!==attacker.id)mark(this.crewCheers,t.id);
     }
+  }
+  bossTauntAge(t:Tank){
+    if(!t.boss||t.hp<=0||t.outOfBounds||t.fallVelocity>0||t.reaction?.bullseye)return null;
+    const age=this.elapsed-this.bossTauntAt;
+    return age>=0&&age<1.25?age:null;
+  }
+  bossWasShotOff(t:Tank){
+    if(!t.boss||!t.fallVelocity||t.parachute)return false;
+    const origin=this.fallOrigins.get(t.id) as {cause?:string;source?:{owner:number}}|undefined;
+    return origin?.cause==='地形支撑被破坏'&&origin.source!=null&&origin.source.owner!==t.id;
   }
   private noteCrewDefeat(owner:number,target:Tank,cause:string){
     // A fall can finish during a different cannon's action. Use the impact
@@ -180,6 +192,7 @@ export class Game {
     this.minimumShotPower=minimumPower(gameVersion);
     this.config={slots:defaultSlots(),map:'valley',timer:0,fallDamage:false,seed:Date.now(),...config};
     this.config.fallDamage=!!this.config.fallDamage;
+    if(this.config.ruleset==='boss-hunt'){this.config.map='factory';this.config.mapChoice='factory';}
     if(modernAssistance(gameVersion)){this.config.powerAssist=!!this.config.powerAssist;this.config.tankBlocking=!!this.config.tankBlocking;}
     if(this.config.slots.length!==4||slotProblem(this.config.slots))throw new Error(slotProblem(this.config.slots)??'需要四个固定槽位');
     this.trace=new BattleTrace(this.config.seed);this.rng=this.diagnosticRng(makeRng(this.config.seed));
@@ -209,7 +222,7 @@ export class Game {
   }
   private diagnosticRng(raw:()=>number){return ()=>{const value=raw();this.trace.rngIndex++;if(!this.visualRandom)this.recordBattle('rng',`随机抽取 #${this.trace.rngIndex} = ${value}`,{value,state:this.trace.rngState});return value;};}
   private recordBattle(type:string,summary:string,data:Record<string,any>={},pin=false,merge=false){return this.trace.record({time:this.elapsed,action:this.turn+1,round:this.roundNumber,actor:this.tanks[this.current]?.id??null,type,summary,data},pin,merge);}
-  private traceRules(){return {...(positionFirstAI(this.gameVersion)?{aiItemStrategy:'position-first-v1'}:{}),...(adaptiveAI(this.gameVersion)?{aiDistanceModel:positionFirstAI(this.gameVersion)?'viewport-distance-v2':'viewport-distance-v1',aiTeamSafety:causalAIShotSafety(this.gameVersion)?'causal-native-excavation-v2':'virtual-native-excavation-v1',aiSkipWaitSeconds:3,aiNearDistanceFraction:.2}:{}),...(causalAIShotSafety(this.gameVersion)?{aiSelfRescue:'wait-once-live-chain-v1',aiSupportStrategy:'three-native-head-impacts-v1',aiTransferStrategy:'expert-safe-landing-v1'}:{}),...(finalAIRecovery(this.gameVersion)?{aiFinalSafety:'deterministic-safe-miss-recovery-v1'}:{}),...(modernAssistance(this.gameVersion)?{powerAssist:!!this.config.powerAssist,tankBlocking:!!this.config.tankBlocking}:{}),...(sourceRangeModel(this.gameVersion)?{launchModel:'source-range-linear-v1',launchReference:{range:43,fullSpeed:730,gravity:230},carrierGravity:'uniform-per-map',fallSpeedFactor:1.15,supplyFallLimit:300,aiNormalErrorBase:70,idleAimPreparation:true,corpseBodyModel:'source-aabb-until-out-v1'}:{}),...(sourceHoming(this.gameVersion)?{homingModel:'source-lookahead-v1',homingProbeRadius:SOURCE_HOMING_RADIUS,restoreMaximumFraction:restoreFraction(this.gameVersion),dukeSpeedMultiplier:49/43}:{}),...(this.minimumShotPower===MIN_POWER?{minimumPower:MIN_POWER,projectileOwnCollision:false,friendlyFireAllowsSelfSplash:true,restoreFalloff:'impact-distance-v1'}:{}),...(modernWeather(this.gameVersion)?{weatherCycle:'full-rounds-v1',weatherCombinedChance:1/40,weatherClearRounds:WEATHER_CLEAR_ROUNDS}:{}),...(this.motionScale!==1?{motionVersion:'screen-tempo-v1',motionScale:this.motionScale}:{}),eraDamageVersion:referenceCalibration(this.gameVersion)?SOURCE_ATTRIBUTE_VERSION:ERA_DAMAGE_VERSION,...(referenceCalibration(this.gameVersion)?{bodyModel:'source-aabb-v1',damageReference:'fixed-foot-v1',battleArtScale:tankArtScale(this.gameVersion),bridgeThickness:REFERENCE_BRIDGE_THICKNESS,...(this.layoutScale>1?{mapLayout:'expanded-platform-spacing-v1'}:{})}:{}),雾:this.fog,火线:!!this.fireLine,雪:this.snow,自伤:!!this.config.selfDamage,友伤:!!this.config.friendlyFire,坠落伤害:!!this.config.fallDamage,直接选择暴龙:!!this.config.allowDragon};}
+  private traceRules(){return {...(this.config.ruleset==='boss-hunt'?{bossHunt:{team:BOSS_TEAM,bodyScale:BOSS_SCALE,healthMultiplier:BOSS_HP,damageMultiplier:BOSS_DAMAGE,craterScale:BOSS_CRATER}}:{}),...(positionFirstAI(this.gameVersion)?{aiItemStrategy:'position-first-v1'}:{}),...(adaptiveAI(this.gameVersion)?{aiDistanceModel:positionFirstAI(this.gameVersion)?'viewport-distance-v2':'viewport-distance-v1',aiTeamSafety:causalAIShotSafety(this.gameVersion)?'causal-native-excavation-v2':'virtual-native-excavation-v1',aiSkipWaitSeconds:3,aiNearDistanceFraction:.2}:{}),...(causalAIShotSafety(this.gameVersion)?{aiSelfRescue:'wait-once-live-chain-v1',aiSupportStrategy:'three-native-head-impacts-v1',aiTransferStrategy:'expert-safe-landing-v1'}:{}),...(finalAIRecovery(this.gameVersion)?{aiFinalSafety:'deterministic-safe-miss-recovery-v1'}:{}),...(modernAssistance(this.gameVersion)?{powerAssist:!!this.config.powerAssist,tankBlocking:!!this.config.tankBlocking}:{}),...(sourceRangeModel(this.gameVersion)?{launchModel:'source-range-linear-v1',launchReference:{range:43,fullSpeed:730,gravity:230},carrierGravity:'uniform-per-map',fallSpeedFactor:1.15,supplyFallLimit:300,aiNormalErrorBase:70,idleAimPreparation:true,corpseBodyModel:'source-aabb-until-out-v1'}:{}),...(sourceHoming(this.gameVersion)?{homingModel:'source-lookahead-v1',homingProbeRadius:SOURCE_HOMING_RADIUS,restoreMaximumFraction:restoreFraction(this.gameVersion),dukeSpeedMultiplier:49/43}:{}),...(this.minimumShotPower===MIN_POWER?{minimumPower:MIN_POWER,projectileOwnCollision:false,friendlyFireAllowsSelfSplash:true,restoreFalloff:'impact-distance-v1'}:{}),...(modernWeather(this.gameVersion)?{weatherCycle:'full-rounds-v1',weatherCombinedChance:1/40,weatherClearRounds:WEATHER_CLEAR_ROUNDS}:{}),...(this.motionScale!==1?{motionVersion:'screen-tempo-v1',motionScale:this.motionScale}:{}),eraDamageVersion:referenceCalibration(this.gameVersion)?SOURCE_ATTRIBUTE_VERSION:ERA_DAMAGE_VERSION,...(referenceCalibration(this.gameVersion)?{bodyModel:'source-aabb-v1',damageReference:'fixed-foot-v1',battleArtScale:tankArtScale(this.gameVersion),bridgeThickness:REFERENCE_BRIDGE_THICKNESS,...(this.layoutScale>1?{mapLayout:'expanded-platform-spacing-v1'}:{})}:{}),雾:this.fog,火线:!!this.fireLine,雪:this.snow,自伤:!!this.config.selfDamage,友伤:!!this.config.friendlyFire,坠落伤害:!!this.config.fallDamage,直接选择暴龙:!!this.config.allowDragon};}
   private landPose(t:Tank,groundedOnly=false):DefeatPose|null {
     if(t.outOfBounds||t.y+18>=this.worldHeight||t.x<0||t.x>this.worldWidth)return null;
     const foot=this.support(t.x,t.y+18),near=Math.abs(foot-(t.y+18))<=28;
@@ -287,9 +300,10 @@ export class Game {
   movementBodyBlocked(t:Tank,x:number,bodies:Tank[]=this.tanks,path=false){
     if(!this.tanksBlockMovement)return false;
     return bodies.some(e=>{
-      if(e.id===t.id||!this.bodyOccupies(e)||Math.abs(e.y-t.y)>=42)return false;
-      if(modernAssistance(this.gameVersion)&&Math.abs(t.x-e.x)<56&&Math.abs(x-e.x)>Math.abs(t.x-e.x)&&(t.x-e.x)*(x-e.x)>=0)return false;
-      return path||modernAssistance(this.gameVersion)?e.x>Math.min(t.x,x)-56&&e.x<Math.max(t.x,x)+56:Math.abs(x-e.x)<56;
+      if(e.id===t.id||!this.bodyOccupies(e)||Math.abs((e.y+18-25.5*(e.bodyScale??1))-(t.y+18-25.5*(t.bodyScale??1)))>=21*((t.bodyScale??1)+(e.bodyScale??1)))return false;
+      const gap=28*((t.bodyScale??1)+(e.bodyScale??1));
+      if(modernAssistance(this.gameVersion)&&Math.abs(t.x-e.x)<gap&&Math.abs(x-e.x)>Math.abs(t.x-e.x)&&(t.x-e.x)*(x-e.x)>=0)return false;
+      return path||modernAssistance(this.gameVersion)?e.x>Math.min(t.x,x)-gap&&e.x<Math.max(t.x,x)+gap:Math.abs(x-e.x)<gap;
     });
   }
   bodyOccupies(t:Tank){return t.hp>0||sourceRangeModel(this.gameVersion)&&!t.outOfBounds&&t.x>=0&&t.x<=this.worldWidth&&t.y+18<this.worldHeight;}
@@ -395,17 +409,19 @@ export class Game {
     return previous;
   }
   private createTank(id:number,x:number,seat:Slot,slot:number):Tank {
-    const choice=seat.vehicle;
-    const startingItems:readonly ItemId[]=this.config.ruleset==='solo-brawl'?SOLO_BRAWL_ITEMS:TURN_ITEMS;
-    const vehicleId=choice?resolveVehicle(choice,this.rng,!(precisionPolish(this.gameVersion)&&seat.controller==='ai')):null,v=vehicleId?vehicleById(vehicleId):null;
+    const boss=this.config.ruleset==='boss-hunt'&&seat.team===BOSS_TEAM;
+    const choice=boss?(seat.vehicle&&seat.vehicle!=='dragon'?seat.vehicle:'random'):seat.vehicle;
+    const startingItems:readonly ItemId[]=boss?[]:this.config.ruleset==='solo-brawl'?SOLO_BRAWL_ITEMS:TURN_ITEMS;
+    const vehicleId=choice?resolveVehicle(choice,this.rng,!boss&&!(precisionPolish(this.gameVersion)&&seat.controller==='ai')):null,v=vehicleId?vehicleById(vehicleId):null;
     const ammo=Object.fromEntries(ALL_WEAPONS.map(w=>[w.id,v?0:w.ammo])) as Record<WeaponId,number>;
     if(v) {ammo[v.normal]=Infinity;ammo[v.special]=Infinity;}
-    return {id,slot,crew:seat.crew,team:seat.team,controller:seat.controller,difficulty:seat.difficulty,name:CREW[seat.crew].name,x,y:this.ground(x)-18,hp:v?.hp??150,shield:0,fuel:100,angle:startingAngle(v?.minAngle??5,v?.maxAngle??175,matchPolish(this.gameVersion)),power:matchPolish(this.gameVersion)&&seat.controller==='human'?this.minimumShotPower:68,direction:id===0?1:-1,
+    const maxHP=Math.round((v?.hp??150)*(boss?BOSS_HP:1));
+    return {id,slot,...(boss?{boss:true as const,bodyScale:BOSS_SCALE}:{}),crew:seat.crew,team:seat.team,controller:seat.controller,difficulty:seat.difficulty,name:CREW[seat.crew].name,x,y:this.ground(x)-18,hp:maxHP,shield:0,fuel:100,angle:startingAngle(v?.minAngle??5,v?.maxAngle??175,matchPolish(this.gameVersion)),power:matchPolish(this.gameVersion)&&seat.controller==='human'?this.minimumShotPower:68,direction:id===0?1:-1,
       ammo,...(matchPolish(this.gameVersion)?{powerMarker:null,battleStats:emptyCombat()}:{}),
       items:Object.fromEntries(ITEMS.map(i=>[i.id,startingItems.filter(item=>item===i.id).length])) as Record<ItemId,number>,
-      ...(modernBackpack(this.gameVersion)?{itemSlots:[...startingItems],parachute:null}:{}),
+      ...(modernBackpack(this.gameVersion)?{itemSlots:boss?Array<null>(BACKPACK_SIZE).fill(null):[...startingItems],parachute:null}:{}),
       frozen:0,boost:false,itemUsed:false,fallVelocity:0,fallStart:0,shots:0,damage:0,tactics:2,turnsTaken:0,
-      itemReadyTurn:Object.fromEntries(ITEMS.map(i=>[i.id,0])) as Record<ItemId,number>,doubleShot:false,reaction:null,vehicleId,maxHP:v?.hp??150,minAngle:v?.minAngle??5,maxAngle:v?.maxAngle??175,moveSpeed:v?v.movement*1.35:70,moveDistance:v?v.movement*3:100/0.33,nextActionAt:0,lastDelay:v?.waiting??560,poisoned:false,immobile:0,selectedWeapon:v?.normal??'shell',lastPower:null,actionTime:0,movedThisTurn:0,itemDelay:0,delayCommitted:false,outOfBounds:false};
+      itemReadyTurn:Object.fromEntries(ITEMS.map(i=>[i.id,0])) as Record<ItemId,number>,doubleShot:false,reaction:null,vehicleId,maxHP,minAngle:v?.minAngle??5,maxAngle:v?.maxAngle??175,moveSpeed:v?v.movement*1.35:70,moveDistance:v?v.movement*3:100/0.33,nextActionAt:0,lastDelay:v?.waiting??560,poisoned:false,immobile:0,selectedWeapon:v?.normal??'shell',lastPower:null,actionTime:0,movedThisTurn:0,itemDelay:0,delayCommitted:false,outOfBounds:false};
   }
   private placeStartingTanks(){
     const both:number[]=[],one:number[]=[];
@@ -553,6 +569,7 @@ export class Game {
   itemUnavailable(id:ItemId,ai=false,slot?:number):string|null {
     const t=this.active,i=itemById(id);
     if(this.phase!=='aiming'||this.paused||this.introLocked||this.weatherObservation||(!ai&&!this.humanTurn)) return '等待自己的回合';
+    if(t.boss)return 'BOSS 不使用道具';
     if(t.fallVelocity>0) return '坠落中不能使用';
     if(ai&&t.controller==='ai'&&positionFirstAI(this.gameVersion)){
       if(t.difficulty==='easy')return '新兵不使用道具';
@@ -668,8 +685,10 @@ export class Game {
   }
   aim(t:Tank,angle=t.angle){return aimGeometry(angle,this.tankSlope(t),t.direction);}
   muzzle(t:Tank,angle=t.angle) {
-    return muzzleGeometry(t,angle,this.tankSlope(t),t.direction,tankArtScale(this.gameVersion));
+    return muzzleGeometry(t,angle,this.tankSlope(t),t.direction,tankArtScale(this.gameVersion)*(t.bodyScale??1));
   }
+  shotDamageMultiplier(t:Tank|undefined){return t?.boss?BOSS_DAMAGE:1;}
+  shotCraterScale(t:Tank|undefined){return t?.boss?BOSS_CRATER:1;}
   launch(t:Tank,weapon:WeaponId,angle=t.angle,power=t.power):Projectile {
     const vector=this.aim(t,angle),muzzle=this.muzzle(t,angle);
     const spec=weaponById(weapon),speed=launchSpeed(weapon,Math.max(this.minimumShotPower,power),weapon==='sniper'?2:spec.speed??1,this.gravity*launchGravityMultiplier(weapon,weapon==='sniper'?.27:spec.gravity??1,this.gameVersion),this.gameVersion);
@@ -777,15 +796,18 @@ export class Game {
   }
   firstImpact(p:Projectile,x:number,y:number,toX:number,toY:number,bodies?:readonly {tank:Tank;slope:number}[]){
     let best:{x:number;y:number;fraction:number;tank?:Tank}|null=null;
-    if(p.age>=.09&&!groundOrbital(p.weapon,p.sub,this.gameVersion))for(const entry of bodies??this.tanks){const t=bodies?(entry as {tank:Tank;slope:number}).tank:entry as Tank;if(this.projectileBodyAllowed(t,p)){if(Math.max(x,toX)<t.x-70||Math.min(x,toX)>t.x+70||Math.max(y,toY)<t.y-70||Math.min(y,toY)>t.y+70)continue;const slope=referenceCalibration(this.gameVersion)?0:bodies?(entry as {tank:Tank;slope:number}).slope:this.tankSlope(t),point=tankSegmentContact(t,x,y,toX,toY,slope,this.gameVersion);if(point&&(!best||point.fraction<best.fraction))best={...point,tank:t};}}
-    if(Math.max(y,toY)<this.land.ceiling)return best;
+    const reach=this.tanks[p.owner]?.boss&&!p.healing&&!p.transfer&&!groundOrbital(p.weapon,p.sub,this.gameVersion)?BOSS_SHELL_REACH:0;
+    if(p.age>=.09&&!groundOrbital(p.weapon,p.sub,this.gameVersion))for(const entry of bodies??this.tanks){const t=bodies?(entry as {tank:Tank;slope:number}).tank:entry as Tank;if(this.projectileBodyAllowed(t,p)){const envelope=70*(t.bodyScale??1);if(Math.max(x,toX)<t.x-envelope||Math.min(x,toX)>t.x+envelope||Math.max(y,toY)<t.y-envelope||Math.min(y,toY)>t.y+envelope)continue;const slope=referenceCalibration(this.gameVersion)?0:bodies?(entry as {tank:Tank;slope:number}).slope:this.tankSlope(t),point=tankSegmentContact(t,x,y,toX,toY,slope,this.gameVersion,reach);if(point&&(!best||point.fraction<best.fraction))best={...point,tank:t};}}
+    if(Math.max(y,toY)+reach<this.land.ceiling)return best;
     const steps=Math.max(1,Math.ceil(Math.max(Math.abs(toX-x),Math.abs(toY-y))));
-    for(let i=0;i<=steps;i++){const f=i/steps;if(best&&f>best.fraction)break;const px=x+(toX-x)*f,py=y+(toY-y)*f;if(this.land.solid(px,py)){best={x:px,y:py,fraction:f};break;}}
+    for(let i=0;i<=steps;i++){const f=i/steps;if(best&&f>best.fraction)break;const px=x+(toX-x)*f,py=y+(toY-y)*f;if(this.land.solid(px,py)){best={x:px,y:py,fraction:f};break;}
+      if(reach){for(const [dx,dy] of BOSS_SHELL_PERIMETER){if(this.land.solid(px+dx,py+dy)){best={x:px+dx,y:py+dy,fraction:f};break;}}if(best?.fraction===f)break;}
+    }
     return best;
   }
   private projectileHit(p:Projectile) {
     if(p.age<0.09||groundOrbital(p.weapon,p.sub,this.gameVersion)) return undefined;
-    return this.tanks.find(t=>this.projectileBodyAllowed(t,p)&&Math.abs(t.x-p.x)<50&&Math.abs(t.y-p.y)<62&&pointHitsTank(t,p.x,p.y,this.tankSlope(t),this.gameVersion));
+    return this.tanks.find(t=>this.projectileBodyAllowed(t,p)&&Math.abs(t.x-p.x)<50*(t.bodyScale??1)&&Math.abs(t.y-p.y)<62*(t.bodyScale??1)&&pointHitsTank(t,p.x,p.y,this.tankSlope(t),this.gameVersion));
   }
   private invalidVolleyTarget(p:Projectile) {
     if(p.volley===0||weaponById(p.weapon).homingMode!=='volley')return false;
@@ -968,7 +990,7 @@ export class Game {
       }
     }
     if(removed)for(const {t,pose} of affected){t.aiCalibration??={stableShots:0,disturbed:false};t.aiCalibration.terrainPending??={...pose,event};}
-    for(const t of this.tanks) if(t.hp>0&&this.support(t.x,t.y+18)-18>t.y+3 && t.fallVelocity===0) { t.fallStart=t.y;t.fallVelocity=1;this.fallOrigins.set(t.id,{event,source:traceClone(source??null),terrain:{x,y,radius,depth,removed},cause:'地形支撑被破坏'}); }
+    for(const t of this.tanks) if(t.hp>0&&this.support(t.x,t.y+18)-18>t.y+3 && t.fallVelocity===0) { t.fallStart=t.y;t.fallVelocity=1;this.fallOrigins.set(t.id,{event,source:traceClone(source??null),terrain:{x,y,radius,depth,removed},cause:'地形支撑被破坏'});if(t.boss)this.bossTauntAt=-Infinity; }
     if(modernBackpack(this.gameVersion)){
       this.crates=this.crates.filter(c=>{
         const dx=(clamp(x,c.x-15,c.x+15)-x)/radius,dy=(clamp(y,c.y-14,c.y+14)-y)/depth;
@@ -1025,15 +1047,16 @@ export class Game {
     const impact=this.recordBattle('impact',`第${p.traceId}弹 ${this.tanks[p.owner]?.name??p.owner}的${w.name}${section?`第${section}/${PIERCING_SECTIONS}段`:''}${direct?`正中${this.tanks[directTarget??p.pierceContact!.target]?.name}`:bodyContact?`擦中${this.tanks[directTarget!]?.name}`:'命中地形／爆炸波及'}；(${p.x.toFixed(2)},${p.y.toFixed(2)})`,{projectile:p.traceId,parent:p.traceParent,owner:p.owner,weapon:p.weapon,directTarget,x:p.x,y:p.y,age:p.age,boost:p.boost,scale:p.scale,fireBoosted:p.fireBoosted,sources:p.boostSources,section,...(precisionPolish(this.gameVersion)?{bullseye:direct,bodyContact}:{}),...(sourceRangeModel(this.gameVersion)?{corpseContact:directTarget!==undefined&&this.tanks[directTarget].hp<=0}:{}),...(p.pierceContact?{contact:p.pierceContact}:{})});
     const damageGeometry=this.tanks.map(t=>({tank:t,distance:Math.hypot(t.x-p.x,t.y-p.y),nativeDistance:native?sourceDistance(t,p.x,p.y,this.tankSlope(t),p.weapon,this.gameVersion):0,scale:impactDamageScale(t,p.x,p.y,this.tankSlope(t),radius,directTarget===t.id,this.gameVersion,incoming,p.weapon,p.penetrations)}));
     const color=w.color;
-    this.blasts.push({x:p.x,y:p.y,radius:w.radius,...(native?{damageRadius:radius}:{}),life:0.65,maxLife:0.65,color,weapon:p.weapon});
+    this.blasts.push({x:p.x,y:p.y,radius:w.radius*this.shotCraterScale(this.tanks[p.owner]),...(native?{damageRadius:radius}:{}),life:0.65,maxLife:0.65,color,weapon:p.weapon});
     this.burst(p.x,p.y,Math.round(w.radius*0.6),color);
     this.shake=Math.min(10,w.radius/10);
-    const dig=native?originalCraterAxes(native.round):excavation(p.weapon,direct,this.gameVersion,p.digBoost);
+    const craterScale=this.shotCraterScale(this.tanks[p.owner]),craterRound=native?Math.round(native.round*craterScale):undefined;
+    const dig=craterRound!==undefined?originalCraterAxes(craterRound):excavation(p.weapon,direct,this.gameVersion,p.digBoost*craterScale);
     if(native)this.recordBattle('source-geometry',nativeDamage?'原版统一坐标：Round生成整数椭圆，伤害按实际爆点到参照点连续衰减':'飞火挖土采用原版Round递减；伤害保留已确认的连续四段',{damagePolicy:nativeDamage?'source-radial':'preserved-four-sections',...(referenceCalibration(this.gameVersion)?{bodyModel:'source-aabb-v1',referenceModel:'fixed-foot-v1'}:{}),projectile:p.traceId,weapon:p.weapon,source:native,cell:3,defences:this.tanks.map(t=>({id:t.id,value:t.vehicleId?ORIGINAL_TANKS[t.vehicleId].defence:100})),result:dig});
     if(ellipseExcavation(this.gameVersion))this.recordBattle('excavation-profile','完整椭圆以实际爆点为中心，仅移除与可破坏地形相交的部分；正中不扣深度',{projectile:p.traceId,weapon:p.weapon,direct,directTarget,center:{x:p.x,y:p.y},model:'impact-ellipse',result:{...dig}});
     else if(impactPolish(this.gameVersion))this.recordBattle('excavation-profile',direct&&!fullContactExcavation(p.weapon,this.gameVersion)?`机体直击：宽度不变，深度减去固定${contactDepthReduction(p.weapon,this.gameVersion)}；不大于0则不挖土`:fullContactExcavation(p.weapon,this.gameVersion)?'特殊挖土例外：正中／地形命中都保留完整弹坑':'地形命中：完整挖土范围',{projectile:p.traceId,weapon:p.weapon,direct,directTarget,contact:p.pierceContact,full:excavation(p.weapon,false,this.gameVersion,p.digBoost),depthReduction:direct?contactDepthReduction(p.weapon,this.gameVersion):0,result:{...dig}});
     if(!native&&matchPolish(this.gameVersion)&&p.weapon==='missile-normal'){const taper=piercingDigScale(p.penetrations);dig.radius*=taper.radius;dig.depth*=taper.depth;this.recordBattle('pierce-dig','飞火普通弹第'+(p.penetrations+1)+'段挖土逐渐收尖',{projectile:p.traceId,section:p.penetrations+1,scale:taper,radius:dig.radius,depth:dig.depth});}
-    this.excavateImpact(p,dig.radius,dig.depth,native&&p.weapon==='mine-special'?directTarget:direct?directTarget:undefined,native?.round);
+    this.excavateImpact(p,dig.radius,dig.depth,native&&p.weapon==='mine-special'?directTarget:direct?directTarget:undefined,craterRound);
     for(const {tank:t,distance,nativeDistance,scale:distanceScale} of damageGeometry) {
       if(native&&t.hp<=0||(nativeDamage?distanceScale<=0:directTarget!==t.id&&distance>radius+26)) continue;
       if(!this.canDamage(t,p.owner)){this.recordBattle('damage-blocked',`${t.name}未受伤：${t.id===p.owner?'自伤':'友伤'}关闭`,{target:t.id,owner:p.owner,weapon:p.weapon,projectile:p.traceId,impact,rules:this.traceRules()});continue;}
@@ -1046,10 +1069,12 @@ export class Game {
       const beforeAffinity=base*p.scale*p.boost*mineScale*distanceScale*sectionScale*(nativeDamage?100/(t.vehicleId?ORIGINAL_TANKS[t.vehicleId].defence:100):1);
       const continuous=referenceCalibration(this.gameVersion)?beforeAffinity*affinity.value:base*p.scale*p.boost*mineScale*affinity.value*distanceScale*sectionScale*(nativeDamage?100/(t.vehicleId?ORIGINAL_TANKS[t.vehicleId].defence:100):1);
       const rawDamage=nativeDamage?sourceDamage(native!.power,native!.round,nativeDistance,t.vehicleId?ORIGINAL_TANKS[t.vehicleId].defence:100,p.boost):Math.round(beforeAffinity);
-      const damage=referenceCalibration(this.gameVersion)?Math.round(applyDamageAffinity(rawDamage,affinity)*(nativeDamage?p.scale*mineScale:1)):nativeDamage?Math.round(rawDamage*p.scale*mineScale*affinity.value):Math.round(continuous);
+      const shotMultiplier=this.shotDamageMultiplier(this.tanks[p.owner]);
+      const unscaled=referenceCalibration(this.gameVersion)?Math.round(applyDamageAffinity(rawDamage,affinity)*(nativeDamage?p.scale*mineScale:1)):nativeDamage?Math.round(rawDamage*p.scale*mineScale*affinity.value):Math.round(continuous);
+      const damage=Math.round(unscaled*shotMultiplier);
       const sources=p.boostSources??{fire:p.fireBoosted?'line':null,rage:p.rage?1.5:1,snow:1},fire=sources.fire?1.5:1,known=fire*sources.rage*sources.snow;
       const defence=nativeDamage?100/(t.vehicleId?ORIGINAL_TANKS[t.vehicleId].defence:100):1;
-      const factors=[...affinity.factors,...(nativeDamage||referenceCalibration(this.gameVersion)?[...(nativeDamage?[{source:'原版防御换算',value:defence}]:[]),{source:'原版整数结算',value:continuous?damage/continuous:1}]:[]),{source:'弹体scale（实际实现）',value:p.scale},...(w.effect==='pierce'?[{source:`飞火第${p.penetrations+1}/${PIERCING_SECTIONS}段递减（本作参数）`,value:sectionScale}]:[]),{source:sources.fire==='item'?'威力加强（fireBoosted仅一次）':sources.fire==='line'?'火线（fireBoosted仅一次）':'未强化',value:fire},{source:'海怪发怒',value:sources.rage},{source:'水鬼雪天',value:sources.snow},{source:'继承／外部boost修正',value:p.boost/known},{source:'地雷直击／踩踏系数',value:mineScale},{source:'距离衰减',value:distanceScale}];
+      const factors=[...(shotMultiplier!==1?[{source:'围猎 BOSS 伤害',value:shotMultiplier}]:[]),...affinity.factors,...(nativeDamage||referenceCalibration(this.gameVersion)?[...(nativeDamage?[{source:'原版防御换算',value:defence}]:[]),{source:'原版整数结算',value:continuous?unscaled/continuous:1}]:[]),{source:'弹体scale（实际实现）',value:p.scale},...(w.effect==='pierce'?[{source:`飞火第${p.penetrations+1}/${PIERCING_SECTIONS}段递减（本作参数）`,value:sectionScale}]:[]),{source:sources.fire==='item'?'威力加强（fireBoosted仅一次）':sources.fire==='line'?'火线（fireBoosted仅一次）':'未强化',value:fire},{source:'海怪发怒',value:sources.rage},{source:'水鬼雪天',value:sources.snow},{source:'继承／外部boost修正',value:p.boost/known},{source:'地雷直击／踩踏系数',value:mineScale},{source:'距离衰减',value:distanceScale}];
       this.damage(t,damage,p.owner,false,directTarget===t.id?'direct':'graze',undefined,{cause:w.effect==='mine'?'mine':directTarget===t.id?'direct':'graze',weapon:p.weapon,projectile:p.traceId,impact,base,factors,...(referenceCalibration(this.gameVersion)?{affinity:affinityTrace(rawDamage,affinity)}:{}),...(precisionPolish(this.gameVersion)?{bullseye:direct&&directTarget===t.id}:{}),formula:referenceCalibration(this.gameVersion)?(nativeDamage?'源距离/威力/防御整数结算 → 高位×8/10 → 加trunc(d/10) → 低位×9/10 → 弹体/地雷修正':'保留基础×弹体×强化×距离×弹段 → 高位×8/10 → 加trunc(d/10) → 低位×9/10'):'round(base × scale × boost × mineScale × distanceScale × eraScale × sectionScale)',dig:{...dig,digBoost:p.digBoost,source:native?'原版Round；强化不改变挖土':p.rage?'海怪发怒挖土×1.15':'武器挖土（不乘入伤害）'},origin:{projectileStart:p.traceId,parent:p.traceParent,section,launch:p.traceLaunch,impact:{x:p.x,y:p.y,age:p.age},fireLine:p.traceFireLine,boost:p.boost,fireBoosted:p.fireBoosted,weaponBase:base,fullDamageArea:fullDamageArea(this.gameVersion,p.weapon),dragon:this.tanks[p.owner]?.vehicleId==='dragon'?'暴龙固有武器基础伤害，无额外暴龙倍率':null}});
       if(w.effect==='poison'&&damage>0&&t.hp>redHealthLimit(t)) {
         const fresh=!t.poisoned;t.poisoned=true;t.poisonOwner=p.owner;
@@ -1065,6 +1090,20 @@ export class Game {
       if(index<0) continue; // A nested blast may already have detonated this mine.
       this.mines.splice(index,1);
       this.explode({...this.launch(this.tanks[mine.owner],mine.weapon),x:mine.x,y:mine.y,boost:mine.boost,boostSources:mine.boostSources??{fire:null,rage:1,snow:1,inherited:mine.boost},traceParent:mine.traceOrigin,traceLaunch:mine.traceLaunch,mineArmed:true});
+    }
+    if(this.config.ruleset==='boss-hunt'){
+      const boss=damageGeometry.find(hit=>hit.tank.boss);
+      if(boss&&boss.tank.team!==this.tanks[p.owner]?.team){
+        const t=boss.tank,body=t.bodyScale??1,full=direct&&(p.pierceContact?.target??directTarget)===t.id;
+        const dx=Math.max(0,Math.abs(p.x-t.x)-SOURCE_BODY_WIDTH/2*body);
+        const foot=t.y+18,dy=Math.max(0,foot-SOURCE_BODY_HEIGHT*body-p.y,p.y-foot);
+        const near=Math.hypot(dx,dy)<=Math.min(52,Math.max(18,radius*.5));
+        if(full){
+          this.bossTauntAt=-Infinity;
+          if(t.hp>0&&!t.outOfBounds)t.reaction={kind:'direct',remaining:1.4,bullseye:true};
+        }else if(t.hp>0&&!t.outOfBounds&&!t.fallVelocity&&!t.reaction?.bullseye&&(near||directTarget===t.id||(!nativeDamage?boss.distance<=radius+26:boss.scale>0)))
+          this.bossTauntAt=this.elapsed;
+      }
     }
     this.emit('explosion',`${w.name}${direct?'正中目标':'命中地形／爆炸波及'}。`,undefined,p.x,p.weapon);
     // A point-blank collision can kill before the .18s guidance acquisition.
@@ -1103,7 +1142,8 @@ export class Game {
     const damageEvent=this.recordBattle('damage',summary,detail,t.hp<=0);
     if(t.hp<=0){const fallOrigin=this.fallOrigins.get(t.id) as any,trigger=fallOrigin?.source;const chain=['fall','out'].includes(context.cause)?`；触发：${fallOrigin?.cause??'失去地形支撑'}${trigger?`，${this.tanks[trigger.owner]?.name??trigger.owner}的${weaponById(trigger.weapon).name}挖土#${fallOrigin.event}`:''}`:'';this.recordBattle('death',`‼ ${t.name}倒地：${cause}，${source}／${weapon}；最后一击 #${damageEvent}，HP ${hpBefore}→0${chain}`,{target:t.id,cause:context.cause,damageEvent,lethal:detail,fallOrigin,defeat:t.defeat,outOfBounds:t.outOfBounds},true);}
     if(t.hp<=redHealthLimit(t))t.poisoned=false;
-    if(amount>0) t.reaction={kind:actual>0?reaction:'graze',remaining:reaction==='direct'?1.4:reaction==='fall'?1.2:0.7};
+    // Later pellets in the same volley cannot erase the BOSS's bullseye reaction.
+    if(amount>0&&!t.reaction?.bullseye) t.reaction={kind:actual>0?reaction:'graze',remaining:reaction==='direct'?1.4:reaction==='fall'?1.2:0.7};
     if(owner!==t.id&&actual>0) this.tanks[owner].damage+=actual;
     if(actual>0&&this.tanks[owner]?.team!==t.team){this.credit(this.tanks[owner],'damage',actual);if(t.hp<=0)this.credit(this.tanks[owner],'kills');}
     if(absorbed) this.float(t.x+16,t.y-43,`护盾 −${absorbed}`,'#75a7af');
@@ -1166,8 +1206,9 @@ export class Game {
     if(t.y+18>=this.worldHeight){t.outOfBounds=true;t.defeat=null;t.fallVelocity=0;this.recordBattle('corpse-out',`${t.name}倒地后的身体掉出了地图`,{target:t.id,position:{x:t.x,y:t.y}});}
   }
   private collectCrates() {
+    const t=this.active;
+    if(t.boss)return;
     this.crates=this.crates.filter(c=>{
-      const t=this.active;
       if(c.falling||Math.abs(c.x-t.x)>28||Math.abs(c.y-t.y)>40) return true;
       if(modernBackpack(this.gameVersion)?this.backpack(t).every(id=>id!==null):TURN_ITEMS.every(id=>t.items[id]>0))return true;
       const item=c.type==='medical'?'repair':c.type==='double'?'double':c.type==='transfer'?'teleport':c.type==='boost'?'boost':null;
@@ -1281,7 +1322,7 @@ export class Game {
     this.emit('turn',`${this.active.name}，轮到你了。`);
   }
   private prepareHumanSupply(){
-    const candidates=this.tanks.filter(t=>t.controller==='human'&&t.hp>0);
+    const candidates=this.tanks.filter(t=>(this.config.ruleset==='boss-hunt'?t.crew==='mimi':t.controller==='human')&&t.hp>0);
     if(this.pendingSupply&&!candidates.some(t=>t.id===this.pendingSupply!.target)){
       this.recordBattle('supply-cancel','预定补给取消：对应人类炮手已出局或交给AI',{...this.pendingSupply});this.pendingSupply=null;
     }
@@ -1366,7 +1407,7 @@ export class Game {
         if(contact){p.x=contact.x;p.y=contact.y;}
       }
       if(i%6===0) points.push({x:p.x,y:p.y});
-      direct=!this.fog&&i*dt>=0.09&&this.tanks.some(t=>this.projectileBodyAllowed(t,p)&&Math.abs(t.x-p.x)<50&&Math.abs(t.y-p.y)<62&&pointHitsTank(t,p.x,p.y,this.tankSlope(t),this.gameVersion));
+      direct=!this.fog&&i*dt>=0.09&&this.tanks.some(t=>this.projectileBodyAllowed(t,p)&&Math.abs(t.x-p.x)<50*(t.bodyScale??1)&&Math.abs(t.y-p.y)<62*(t.bodyScale??1)&&pointHitsTank(t,p.x,p.y,this.tankSlope(t),this.gameVersion));
       if(p.x<0||p.x>this.worldWidth||p.y>this.worldHeight||this.land.solid(p.x,p.y)||direct) break;
     }
     return {x:p.x,y:p.y,points,direct};

@@ -34,7 +34,7 @@ function world(game:Game,shooter:Tank,targets:Tank[],offset=0,miss=false,targetI
 export function traceAIShot(w:World,angle:number,power:number,weapon:WeaponId,dt=1/180,phase=0,speedScale=1,aimOffsetX=0,aimOffsetY=0,verticalScale=speedScale,salvoIndex?:number){
  const {game:g,shooter:t,slope}=w,modernGeometry=originalBallistics(g.gameVersion),spec=weaponById(weapon),v=aimGeometry(angle,slope,t.direction);
  const speed=launchSpeed(weapon,Math.max(g.minimumShotPower,power),weapon==='sniper'?2:spec.speed??1,g.gravity*launchGravityMultiplier(weapon,weapon==='sniper'?.27:spec.gravity??1,g.gameVersion),g.gameVersion)*speedScale;
- const muzzle=muzzleGeometry(t,angle,slope,t.direction,tankArtScale(g.gameVersion));
+ const muzzle=muzzleGeometry(t,angle,slope,t.direction,tankArtScale(g.gameVersion)*(t.bodyScale??1));
  const impulse=salvoImpulse(weapon,salvoIndex??Math.floor(((spec.shots??3)-1)/2),g.gameVersion,t.direction,g.gravity,power,v.x*speed);
  let x=muzzle.x,y=muzzle.y,vx=v.x*speed+impulse.vx,vy=v.y*speed*verticalScale/speedScale+impulse.vy;
  let age=0,wx=0,wy=0,lock:Body|undefined,boost=t.boost?1.5:1,orbital=false;
@@ -64,7 +64,7 @@ export function traceAIShot(w:World,angle:number,power:number,weapon:WeaponId,dt
   }
   if(spec.effect==='helix'){const s=Math.max(1,Math.hypot(vx,vy)),o=Math.sin(age*17+phase)*18*Math.min(1,age*5);wx=-vy/s*o;wy=vx/s*o;x+=wx;y+=wy;}
   if(g.fireLine&&boost===1&&crossedFireLine(g.fireLine,oldX,x,y,g.fullHeightFireLine))boost=1.5;
-  if(modernGeometry){const p={owner:t.id,age,healing:false,weapon,sub:orbital} as any,contact=g.firstImpact(p,oldX,oldY,x,y,w.bodies);if(contact){x=contact.x;y=contact.y;direct=contact.tank?w.bodies.find(b=>b.tank.id===contact.tank!.id):undefined;if(spec.effect==='orbital'&&!orbital){y=-50;vx=0;vy=680;orbital=true;age=0;direct=undefined;continue;}landed=true;break;}}
+  if(modernGeometry){const p={owner:t.id,age,healing:!!t.boss&&g.restoring,transfer:!!t.boss&&g.teleporting,weapon,sub:orbital} as any,contact=g.firstImpact(p,oldX,oldY,x,y,w.bodies);if(contact){x=contact.x;y=contact.y;direct=contact.tank?w.bodies.find(b=>b.tank.id===contact.tank!.id):undefined;if(spec.effect==='orbital'&&!orbital){y=-50;vx=0;vy=680;orbital=true;age=0;direct=undefined;continue;}landed=true;break;}}
   else if(age>=.09)direct=w.bodies.find(b=>b.eligible&&g.projectileCollisionAllowed(b.tank,t.id)&&Math.abs(b.tank.x-x)<50&&Math.abs(b.tank.y-y)<62&&pointHitsTank(b.tank,x,y,b.slope,g.gameVersion));
   if(g.land.solid(x,y)||direct){
    if(spec.effect==='orbital'&&!orbital){y=-50;vx=0;vy=680;orbital=true;age=0;direct=undefined;continue;}
@@ -84,7 +84,7 @@ export function traceAIShot(w:World,angle:number,power:number,weapon:WeaponId,dt
   if(native&&landed&&b.eligible){const d=sourceDamage(native.power,native.round,sourceDistance(b.tank,x,y,b.slope,weapon,g.gameVersion),b.tank.vehicleId?ORIGINAL_TANKS[b.tank.vehicleId].defence:100,boost*rage*snow);damage=referenceCalibration(g.gameVersion)?Math.round(applyDamageAffinity(d,affinity)*mine):Math.round(d*mine*affinity.value);}
 
 
-  return {body:b,damage,direct:hit};
+  return {body:b,damage:Math.round(damage*g.shotDamageMultiplier(t)),direct:hit};
  });
  return {x,y,hits,age,boost,vx,vy};
 }

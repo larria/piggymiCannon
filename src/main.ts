@@ -57,6 +57,7 @@ import {weaponHint} from './weapon-hints';
 import {installControlHints} from './control-hints';
 import {paintMapOverview} from './map-preview';
 import {freshMatchSeed} from './match-seed';
+import {bossHuntSlots} from './boss-hunt';
 import {soloBrawlSlots} from './solo-brawl';
 import {updateWindGauge} from './wind-gauge';
 import {DEFAULT_TURN_TIMER,storedTurnTimer,TIMER_PREFERENCE_VERSION} from './turn-timer';
@@ -192,7 +193,7 @@ installControlHints(()=>{if(!game.paused)audio.unlock();audio.play('aim');});
 installMobileGestureGuards($('#app'));
 const renderer=new Renderer($('#battlefield'),game);
 const displayTitle=(tank:Game['tanks'][number])=>tank.controller==='human'?(playback?game.config.competition?.titles?.[tank.crew]:progression.profiles[tank.crew].equippedAchievement):null;
-const displayMedal=(tank:Game['tanks'][number])=>!playback&&game.phase==='ended'&&tank.controller==='human'?rankIndex(progression.profiles[tank.crew].points):game.medal(tank);
+const displayMedal=(tank:Game['tanks'][number])=>tank.boss?'boss' as const:!playback&&game.phase==='ended'&&tank.controller==='human'?rankIndex(progression.profiles[tank.crew].points):game.medal(tank);
 renderer.medalFor=displayMedal;
 $('.dash-angle').insertAdjacentHTML('beforeend','<span class="angle-readout relative"><small>车身</small><b id="relative-angle">45°</b></span><span class="angle-readout absolute"><small>水平</small><b id="absolute-angle">45°</b></span>');
 const dashboard=new DashboardView($('#angle-dial'),$('#minimap'));
@@ -315,17 +316,18 @@ function updateUI() {
   $('#move-right').setAttribute('aria-label','向右移动，长按持续行驶并转向右侧');
   $('#move-left .icon').style.transform='';
   $('#move-right .icon').style.transform='';
-  $('#mode-label').textContent=networkBattle?'局域网对战':config.ruleset==='solo-brawl'?'绝地乱斗':'自定义战场';
+  $('#mode-label').textContent=networkBattle?'局域网对战':config.ruleset==='boss-hunt'?'围猎 BOSS':config.ruleset==='solo-brawl'?'绝地乱斗':'自定义战场';
   $('#difficulty-label').textContent=`${game.tanks.length} 名炮手 · ${new Set(game.tanks.map(t=>t.team)).size} 面队旗`;
-  const hudSignature=game.tanks.map(t=>`${t.id}:${t.crew}:${t.vehicleId}:${t.controller}:${t.difficulty}:${t.team}:${displayMedal(t)}:${displayTitle(t)}`).join('|');
+  const hudSignature=game.tanks.map(t=>`${t.id}:${t.crew}:${t.boss??false}:${t.vehicleId}:${t.controller}:${t.difficulty}:${t.team}:${displayMedal(t)}:${displayTitle(t)}`).join('|');
   if(hudSignature!==lastHud){
-    $('.scoreboard').innerHTML=game.tanks.map(tank=>`<div class="player-hud team-${tank.team}" data-hud="${tank.id}" data-slot-id="${tank.slot}" style="--flag-ink:${teamFlag(tank.team).color};--flag-paper:${teamFlag(tank.team).paper}"><span class="avatar"><button class="portrait-button" data-portrait="${tank.id}" aria-label="定位${tank.name}；长按查看大头像">${crewAvatar(tank.crew,import.meta.env.BASE_URL)}</button>${medalSvg(displayMedal(tank))}</span><div class="player-info"><div class="player-name">${flagIcon(tank.team)}<span class="player-name-text">${nameMarkup(tank.name,tank.team)}${titleMarkup(displayTitle(tank))}</span><span class="player-role" id="role-${tank.id}">${tank.controller==='human'?'人类':DIFFICULTIES.find(d=>d.id===tank.difficulty)!.name+' AI'}</span></div><div class="health-line"><div class="health-track"><span id="hp-bar-${tank.id}"></span></div><span class="hp-value" id="hp-${tank.id}"></span></div><div class="status-line" id="status-${tank.id}"></div></div><span class="hud-vehicle" title="${tank.vehicleId?vehicleById(tank.vehicleId).name:''}">${tank.vehicleId?vehicleIcon(vehicleById(tank.vehicleId)):''}</span></div>`).join('');lastHud=hudSignature;
+    $('.scoreboard').innerHTML=game.tanks.map(tank=>`<div class="player-hud team-${tank.team}${tank.boss?' boss-hud':''}" data-hud="${tank.id}" data-slot-id="${tank.slot}" style="--flag-ink:${teamFlag(tank.team).color};--flag-paper:${teamFlag(tank.team).paper}"><span class="avatar"><button class="portrait-button" data-portrait="${tank.id}" aria-label="定位${tank.name}；长按查看大头像">${crewAvatar(tank.crew,import.meta.env.BASE_URL)}</button>${medalSvg(displayMedal(tank))}</span><div class="player-info"><div class="player-name">${flagIcon(tank.team)}<span class="player-name-text">${nameMarkup(tank.name,tank.team)}${titleMarkup(displayTitle(tank))}</span><span class="player-role" id="role-${tank.id}">${tank.boss?`${icon('boss-hunt')} BOSS`:tank.controller==='human'?'人类':DIFFICULTIES.find(d=>d.id===tank.difficulty)!.name+' AI'}</span></div><div class="health-line"><div class="health-track"><span id="hp-bar-${tank.id}"></span></div><span class="hp-value" id="hp-${tank.id}"></span></div><div class="status-line" id="status-${tank.id}"></div></div><span class="hud-vehicle" title="${tank.vehicleId?vehicleById(tank.vehicleId).name:''}">${tank.vehicleId?vehicleIcon(vehicleById(tank.vehicleId)):''}</span></div>`).join('');lastHud=hudSignature;
   }
   game.tanks.forEach((tank,i)=>{
     $(`#hp-${i}`).innerHTML=`${tank.hp} <small>/ ${tank.maxHP}</small>`;
     $(`#hp-bar-${i}`).style.width=`${tank.hp/tank.maxHP*100}%`;$(`#hp-bar-${i}`).classList.toggle('critical',isRedHealth(tank));
     $(`[data-hud="${i}"]`).classList.toggle('acting',game.current===i&&game.phase!=='ended');$(`[data-hud="${i}"]`).classList.toggle('eliminated',tank.hp<=0);
-    const status=[tank.poisoned?'中毒':isRaging(tank)?'发怒 +50%':isRedHealth(tank)?'喘气中':'',tank.immobile?'禁移动':'',tank.doubleShot?'双发装填':'',tank.boost?'威力加强':'',tank.frozen?'冻结':'',tank.shield?`护盾 ${tank.shield}`:'',tank.reaction?.kind==='direct'?'哭泣':tank.reaction?.kind==='graze'?'擦伤':tank.reaction?.kind==='fall'?'摔伤':'',tank.vehicleId?vehicleById(tank.vehicleId).name:''].filter(Boolean).join(' · ');
+    const impactMood=tank.reaction?.kind==='direct'?tank.boss&&!tank.reaction.bullseye?'擦伤':'哭泣':tank.reaction?.kind==='graze'?'擦伤':tank.reaction?.kind==='fall'?'摔伤':'';
+    const status=[tank.poisoned?'中毒':isRaging(tank)?'发怒 +50%':isRedHealth(tank)?'喘气中':'',tank.immobile?'禁移动':'',tank.doubleShot?'双发装填':'',tank.boost?'威力加强':'',tank.frozen?'冻结':'',tank.shield?`护盾 ${tank.shield}`:'',impactMood,tank.vehicleId?vehicleById(tank.vehicleId).name:''].filter(Boolean).join(' · ');
     $(`#status-${i}`).textContent=status;
     const portrait=$<HTMLButtonElement>(`[data-hud="${i}"] .portrait-button`);portrait.dataset.helpName=tank.name;portrait.dataset.helpColor=teamFlag(tank.team).color;portrait.dataset.helpDescription=`${status} · 生命 ${tank.hp}/${tank.maxHP}`;
   });
@@ -457,11 +459,14 @@ function newMatch(next:Config,start=true,allowForfeit=true) {
   audio.setSelectionMusic(false);
   audio.pause(false);
   const seed=freshMatchSeed(Date.now(),playedSeeds),competition=newCompetition();
-  if(start&&next.ruleset==='solo-brawl'){
+  if(start&&next.ruleset==='boss-hunt'){
+    standardSetup??=config;
+    next={...standardSetup,ruleset:'boss-hunt',map:'factory',mapChoice:'factory',slots:bossHuntSlots(seed)};
+  }else if(start&&next.ruleset==='solo-brawl'){
     standardSetup??=config;
     next={...next,slots:soloBrawlSlots(standardSetup.slots,rankIndex(competition.points.mimi??0),seed)};
   }else{
-    if(next.ruleset==='solo-brawl')next=standardSetup??{...next,ruleset:undefined};
+    if(next.ruleset)next=standardSetup??{...next,ruleset:undefined};
     standardSetup=null;
   }
   config={...next,snow:undefined,fog:undefined,fireLine:undefined,seed,competition};rankSettlement=[];game=new Game(config,APP_VERSION,undefined,previousBgm);config={...game.config};renderer.setGame(game);refreshImpactProfiler();statsRecorded=false;lastPhase='';lastInventory='';keys.clear();keyboardMove.reset();persistSettings();
@@ -762,6 +767,7 @@ document.addEventListener('click',e=>{
   }
 });
 $('#quick-start').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch(config);});
+$('#boss-hunt').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch({...config,ruleset:'boss-hunt'});});
 $('#solo-brawl').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch({...config,ruleset:'solo-brawl'});});
 $('#start-button').addEventListener('click',()=>showDialog('setup'));
 $('#new-game').addEventListener('click',()=>showDialog('setup'));

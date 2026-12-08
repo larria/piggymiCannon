@@ -8,8 +8,7 @@ import {portraitViewWidth} from './portrait-viewport';
 import {precisionPolish} from './match-polish';
 import {tankArtScale,tankBadgeLift} from './reference-calibration';
 import {placeTankPortrait,type PortraitRect} from './portrait-layout';
-import {paintMedal} from './medal-art';
-import type {RankIndex} from './progression';
+import {paintMedal,type BattleMedal} from './medal-art';
 import {fireLineVisual,weatherCameraPoint,modernWeather} from './weather';
 import type {TerrainChange} from './terrain';
 import {paintSkipRing,paintTurnMarker,SKIP_RING_Y,TURN_MARKER_Y} from './turn-marker';
@@ -28,6 +27,7 @@ import {defeatedPig,victoryConfetti} from './result-art';
 import {VEHICLES,vehicleById} from './vehicles';
 import {projectileArt,paintVehicle} from './vehicle-art';
 import {paintCrew} from './crew-art';
+import {paintEdgeReactions,type EdgeReaction} from './edge-reactions';
 import {CrewAnimationClock,isCrewFalling} from './crew-animation';
 import {paintRage} from './rage-art';
 import {teamFlag} from './crew';
@@ -59,8 +59,8 @@ export class Renderer {
   private flightFloor:{x:number;y:number}|null=null;private flightActive=false;
 
   skipProgress:number|null=null;
-  private cueAnchors:{tank:Tank;x:number;y:number;markerY:number|null;ringY:number|null}[]=[];
-  medalFor:((tank:Tank)=>RankIndex)|null=null;
+  private cueAnchors:{tank:Tank;x:number;y:number;scale:number;markerY:number|null;ringY:number|null}[]=[];
+  medalFor:((tank:Tank)=>BattleMedal)|null=null;
   canvas:HTMLCanvasElement; ctx:CanvasRenderingContext2D; background:HTMLCanvasElement;terrainCanvas=document.createElement('canvas');terrainRevision=-1;
   game:Game; palette:Palette; ratio=1;time=0;viewHeight=WORLD_H;viewWidth=WORLD_W;
   zoom=BATTLE_ZOOM;
@@ -85,34 +85,35 @@ export class Renderer {
   private get manualFocus(){return this.camera.manual?.y??null;}
   private set manualFocus(v:number|null){this.camera.manual=v===null?null:{x:this.offsetX,y:v};}
   private labelRects:PortraitRect[]=[];
-  private portraitHits:{x:number;y:number;id:number}[]=[];
+  private portraitHits:{x:number;y:number;id:number;scale:number}[]=[];
   private staticTerrain=document.createElement('canvas');private staticRevision=-1;private staticRatio=0;
   private terrainChange:TerrainChange|null=null;private terrainDirtyRegion:TerrainChange|null=null;
   private coastGrainBounds=new Map<number,{top:number;bottom:number}>();
   rasterPixelsLastUpdate=0;staticPixelsLastUpdate=0;
   private stage:PixiStage|null=null;private backgroundDirty=true;private terrainDirty=true;
   private readonly crewAnimation=new CrewAnimationClock();
-  private readonly crewLanding=(tank:Tank)=>({footY:this.game.support(tank.x,tank.y+18),bottom:this.game.worldHeight});
+  private readonly crewLanding=(tank:Tank)=>({footY:this.game.support(tank.x,tank.y+18),bottom:this.game.worldHeight,hitFall:this.game.bossWasShotOff(tank)});
   private invalidated=true;private pausedStamp='';private destroyed=false;
   ready:Promise<void>;
   backend:'canvas'|'pixi'='canvas';frames=0;
   invalidate(){this.invalidated=true;}
   focusAt(x:number,y?:number){this.camera.center(y===undefined?this.offsetX+this.viewWidth/2:x,y??x);this.invalidate();}
   panBy(dx:number,dy:number){this.camera.pan(dx,dy);this.invalidate();}
+  private tankCameraY(t:Tank){return t.y-Math.min(72,this.viewHeight*.14)*((t.bodyScale??1)-1);}
   follow(recenter=true){
     this.camera.follow();
     if(recenter&&this.game.phase!=='flying'&&this.game.phase!=='resolving'){
       const g=this.game,supply=this.supplyView(),weather=g.weatherObservation?weatherCameraPoint(g.weatherObservation,g.active):null;
-      const point=weather??(supply?{x:supply.x+this.viewWidth/2,y:supply.y+this.viewHeight/2}:g.visible(g.active)?g.active:null);
+      const point=weather??(supply?{x:supply.x+this.viewWidth/2,y:supply.y+this.viewHeight/2}:g.visible(g.active)?{x:g.active.x,y:this.tankCameraY(g.active)}:null);
       if(point){this.camera.center(point.x,point.y,true);this.camera.manual=null;}
     }
     this.invalidate();
   }
   get touring(){return this.camera.touring;}
   get tourPlayer(){return this.camera.tourPlayer;}
-  startTour(done:()=>void){const points=this.game.tanks.map(t=>({x:t.x,y:t.y,id:t.id}));points.push({...points[this.game.current]});this.camera.startTour(points,done,matchMedia('(prefers-reduced-motion: reduce)').matches);this.invalidate();}
-  finishTour(recenter=true){if(!this.touring)return;this.camera.finishTour();if(recenter){this.camera.center(this.game.active.x,this.game.active.y,false);this.camera.follow();}this.invalidate();}
-  portraitAt(x:number,y:number){for(let i=this.portraitHits.length-1;i>=0;i--){const p=this.portraitHits[i];if(Math.hypot(x-p.x,y-p.y)<=Math.max(23*this.game.layoutScale,22*this.viewWidth/Math.max(1,this.canvas.clientWidth)))return p.id;}return null;}
+  startTour(done:()=>void){const points=this.game.tanks.map(t=>({x:t.x,y:this.tankCameraY(t),id:t.id}));points.push({...points[this.game.current]});this.camera.startTour(points,done,matchMedia('(prefers-reduced-motion: reduce)').matches);this.invalidate();}
+  finishTour(recenter=true){if(!this.touring)return;this.camera.finishTour();if(recenter){this.camera.center(this.game.active.x,this.tankCameraY(this.game.active),false);this.camera.follow();}this.invalidate();}
+  portraitAt(x:number,y:number){for(let i=this.portraitHits.length-1;i>=0;i--){const p=this.portraitHits[i];if(Math.hypot(x-p.x,y-p.y)<=Math.max(23*p.scale,22*this.viewWidth/Math.max(1,this.canvas.clientWidth)))return p.id;}return null;}
   constructor(canvas:HTMLCanvasElement,game:Game) {
     this.canvas=canvas;this.ctx=canvas.getContext('2d')!;this.background=document.createElement('canvas');
     this.game=game;this.background.width=this.worldWidth;this.background.height=this.worldHeight;this.palette=PALETTES[game.config.map];
@@ -369,8 +370,10 @@ export class Renderer {
     tanks.forEach(t=>this.tank(t));
   }
   private visibleAt(x:number) {return this.game.introLocked||!this.game.fog||Math.abs(x-this.game.tanks[this.game.viewer].x)<230;}
+  private tankLabelScale(t:Tank){return this.game.layoutScale*(t.boss?1.28:1);}
+  private tankLabelLift(t:Tank){return tankBadgeLift(this.game.gameVersion)+((t.bodyScale??1)-1)*92*tankArtScale(this.game.gameVersion);}
   private tank(t:Tank) {
-    const ctx=this.ctx,g=this.game,artScale=tankArtScale(g.gameVersion),badgeLift=tankBadgeLift(g.gameVersion),labelScale=g.layoutScale;
+    const ctx=this.ctx,g=this.game,artScale=tankArtScale(g.gameVersion)*(t.bodyScale??1),badgeLift=this.tankLabelLift(t),labelScale=this.tankLabelScale(t);
     if(t.hp<=0) {
       defeatedPig(ctx,t,this.time,undefined,artScale,this.reducedMotion);
       return;
@@ -393,9 +396,9 @@ export class Renderer {
     if(vehicle)paintVehicle(ctx,vehicle,t.angle,this.time,firing,moving,rage,this.reducedMotion);
     if(rage)paintRage(ctx,this.time,this.reducedMotion,true);
     const breathing=breathingPose(t.hp,this.time+t.id*.5,t.maxHP,t.vehicleId);
-    const action=falling?'fall':t.reaction?'hurt':t.parachute?'parachute':celebrating?'win':fired?'fire':moving?'move':'idle';
+    const action=falling?'fall':t.reaction&&(!t.boss||t.reaction.bullseye)?'hurt':t.parachute?'parachute':celebrating?'win':fired?'fire':moving?'move':'idle';
     const idle=g.phase!=='lobby'&&g.phase!=='ended'&&!g.introLocked?this.crewAnimation.idleAge(t.id,g.elapsed):null;
-    paintCrew(ctx,t,this.time,action,breathing,firing,this.reducedMotion,idle,cryAge,rage,this.crewAnimation.healAge(t.id,g.elapsed),g.crewCheerAge(t.id),g.crewShockAge(t.id));
+    paintCrew(ctx,t,this.time,action,breathing,firing,this.reducedMotion,idle,cryAge,rage,this.crewAnimation.healAge(t.id,g.elapsed),g.crewCheerAge(t.id),g.crewShockAge(t.id),g.bossTauntAge(t));
     ctx.restore();
     if(celebrating)victoryConfetti(ctx,t,this.time);
     // The portrait stays upright; its frame carries the team colour.
@@ -403,7 +406,7 @@ export class Renderer {
     const barWidth=healthBarWidth(t.maxHP),barLeft=-barWidth/2;
     const label=placeTankPortrait(t.id,t.x,t.y-97+celebrateOffset,labelScale,!!t.poisoned,this.labelRects,{left:this.offsetX+6,right:this.offsetX+this.viewWidth-6},g.gameVersion,barWidth);
     const labelShift=label.x-t.x;this.labelRects.push(label.rect);
-    this.portraitHits.push({x:label.x,y:label.y,id:t.id});
+    this.portraitHits.push({x:label.x,y:label.y,id:t.id,scale:labelScale});
     ctx.save();ctx.translate(t.x,t.y);
     if(Math.abs(labelShift)>8*labelScale){ctx.strokeStyle=teamFlag(t.team).color+'70';ctx.lineWidth=labelScale;ctx.beginPath();ctx.moveTo(0,-48*artScale);ctx.lineTo(labelShift,label.y-t.y+31*labelScale);ctx.stroke();}
     ctx.save();ctx.translate(labelShift,celebrateOffset-12);ctx.translate(0,-85);ctx.scale(labelScale,labelScale);ctx.translate(0,85);
@@ -411,14 +414,14 @@ export class Renderer {
     const overlayY=(y:number)=>label.y+(y+85)*labelScale;
     const skipRing=active?this.skipProgress:null;
     const showMarker=active&&skipRing===null&&!g.itemCues.some(cue=>cue.tank===t.id);
-    if(g.itemCues.length)this.cueAnchors.push({tank:t,x:label.x,y:label.y,markerY:showMarker?overlayY(TURN_MARKER_Y):null,ringY:skipRing!==null?overlayY(SKIP_RING_Y):null});
+    if(g.itemCues.length)this.cueAnchors.push({tank:t,x:label.x,y:label.y,scale:labelScale,markerY:showMarker?overlayY(TURN_MARKER_Y):null,ringY:skipRing!==null?overlayY(SKIP_RING_Y):null});
     if(skipRing!==null)paintSkipRing(ctx,0,SKIP_RING_Y,teamFlag(t.team).color,skipRing);
     else if(showMarker)paintTurnMarker(ctx,0,TURN_MARKER_Y,teamFlag(t.team).color,this.time,this.reducedMotion);
     ctx.fillStyle='#fff8e8';ctx.beginPath();ctx.arc(0,-85,21,0,Math.PI*2);ctx.fill();
     const portrait=crewPortrait(t.crew);
     ctx.save();ctx.beginPath();ctx.arc(0,-85,19,0,Math.PI*2);ctx.clip();if(portrait)ctx.drawImage(portrait,-20,-105,40,40);ctx.restore();
     ctx.strokeStyle=teamFlag(t.team).color;ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,-85,20,0,Math.PI*2);ctx.stroke();
-    paintMedal(ctx,this.medalFor?.(t)??g.medal(t),14,-92,24);
+    paintMedal(ctx,this.medalFor?.(t)??(t.boss?'boss':g.medal(t)),14,-92,t.boss?27:24);
     const healthY=t.crew==='fox'?-63:-60;
     ctx.fillStyle='#fff';rr(ctx,barLeft,healthY,barWidth,5,1.4);ctx.fill();
     const hpWidth=barWidth*clamp(t.hp/t.maxHP,0,1);
@@ -433,15 +436,17 @@ export class Renderer {
   }
   private drawItemCues(){
     const g=this.game;if(!g.itemCues.length)return;
-    const ctx=this.ctx,labelScale=g.layoutScale,scale=g.motionScale;
+    const ctx=this.ctx,scale=g.motionScale;
     const view={left:this.offsetX+4,right:this.offsetX+this.viewWidth-4,top:this.offsetY+4,bottom:this.offsetY+this.viewHeight-4};
-    const occupied:CueBounds[]=this.cueAnchors.map(({x,y,markerY})=>({left:x-23*labelScale,right:x+38*labelScale,top:(markerY??y)-23*labelScale,bottom:y+24*labelScale}));
-    for(const {x,ringY} of this.cueAnchors)if(ringY!==null)occupied.push({left:x-16*labelScale,right:x+16*labelScale,top:ringY-16*labelScale,bottom:ringY+16*labelScale});
+    const occupied:CueBounds[]=this.cueAnchors.map(({x,y,markerY,scale:labelScale})=>({left:x-23*labelScale,right:x+38*labelScale,top:(markerY??y)-23*labelScale,bottom:y+24*labelScale}));
+    for(const {x,ringY,scale:labelScale} of this.cueAnchors)if(ringY!==null)occupied.push({left:x-16*labelScale,right:x+16*labelScale,top:ringY-16*labelScale,bottom:ringY+16*labelScale});
     const duration=itemCueSeconds(g.gameVersion),shown=new Set<string>();
     // The most recent cue gets the closest free slot. Keep simultaneous items readable.
     for(let i=g.itemCues.length-1;i>=0;i--){
       const cue=g.itemCues[i],a=this.cueAnchors.find(a=>a.tank.id===cue.tank);
-      if(!a||a.x<view.left-4||a.x>view.right+4||a.y<view.top-80*labelScale||a.y>view.bottom+40*labelScale)continue;
+      if(!a)continue;
+      const labelScale=a.scale;
+      if(a.x<view.left-4||a.x>view.right+4||a.y<view.top-80*labelScale||a.y>view.bottom+40*labelScale)continue;
       const key=cue.tank+':'+cue.item;if(shown.has(key))continue;
       const top=(a.markerY??a.y)-23*labelScale;
       const ticketView=a.ringY===null?view:{...view,top:Math.max(view.top,a.ringY+16*labelScale)};
@@ -451,7 +456,7 @@ export class Renderer {
     }
   }
   ensureSkipIndicatorVisible(){
-    const t=this.game.active,s=this.game.layoutScale,x=t.x,y=t.y-tankBadgeLift(this.game.gameVersion)-97+(SKIP_RING_Y+85)*s;
+    const t=this.game.active,s=this.tankLabelScale(t),x=t.x,y=t.y-this.tankLabelLift(t)-97+(SKIP_RING_Y+85)*s;
     if(x<this.offsetX+20*s||x>this.offsetX+this.viewWidth-20*s||y<this.offsetY+20*s||y>this.offsetY+this.viewHeight-20*s)this.focusAt(x,(y+t.y)/2);
   }
   private targetAid() {
@@ -469,7 +474,7 @@ export class Renderer {
     if(!this.windMotes.length) {const rng=makeRng(609);this.windMotes=Array.from({length:40},()=>({x:rng()*this.worldWidth,y:rng()*this.worldHeight,vx:g.wind*13,fall:8+rng()*11,alpha:0.52+rng()*0.24,size:1.4+rng()*1.6,phase:rng()*10}));}
     if(!g.paused) for(const mote of this.windMotes) {mote.vx+=(g.wind*13-mote.vx)*Math.min(1,dt*2);mote.x=((mote.x+mote.vx*dt*g.motionScale)%this.worldWidth+this.worldWidth)%this.worldWidth;mote.y=(mote.y+mote.fall*dt*g.motionScale)%this.worldHeight;}
     const actor=g.active,actorVisible=g.visible(actor);
-    let camera=actorVisible?actor.y-this.viewHeight*.5:this.offsetY,targetX=actorVisible?actor.x-this.viewWidth*.5:this.offsetX;
+    let camera=actorVisible?this.tankCameraY(actor)-this.viewHeight*.5:this.offsetY,targetX=actorVisible?actor.x-this.viewWidth*.5:this.offsetX;
     const enteringSupply=g.phase==='supply'&&!this.supplyPhase,supply=this.supplyView();
     if(enteringSupply&&!this.camera.manual&&!this.touring)this.follow();
     const inFlight=g.phase==='flying';
@@ -494,7 +499,7 @@ export class Renderer {
     }
     if(supply){camera=supply.y;targetX=supply.x;}
     if(g.phase==='resolving'&&g.observation){
-      const falling=g.tanks.find(t=>t.hp>0&&t.fallVelocity>0&&g.visible(t)),t=falling??(observed&&g.visible(observed)?observed:null),point=t?(t.defeat??t):publicPoint;
+      const falling=g.tanks.find(t=>t.hp>0&&t.fallVelocity>0&&g.visible(t)),t=falling??(observed&&g.visible(observed)?observed:null),point=t?(t.defeat??{x:t.x,y:this.tankCameraY(t)}):publicPoint;
       if(point){targetX=point.x-this.viewWidth*.5;camera=point.y-this.viewHeight*.5;}
       else {targetX=this.offsetX;camera=this.offsetY;}
     }
@@ -525,8 +530,8 @@ export class Renderer {
     }
     for(const gas of g.gases) if(this.visibleAt(gas.x)&&gas.x+gas.radius>=this.offsetX&&gas.x-gas.radius<=this.offsetX+this.viewWidth)
       paintGasCloud(ctx,gas.x,gas.y,gas.radius,this.time,this.reducedMotion);
-    const shotArtScale=tankArtScale(g.gameVersion);
-    for(const mine of g.mines) if((precisionPolish(g.gameVersion)?g.tanks[mine.owner]?.team===g.tanks[g.viewer].team:mine.owner===g.viewer||g.snow)&&this.visibleAt(mine.x)) {ctx.fillStyle=weaponById(mine.weapon).color;ctx.beginPath();ctx.ellipse(mine.x,mine.y,9*shotArtScale,4*shotArtScale,0,0,7);ctx.fill();ctx.fillStyle='#eeb58a';ctx.fillRect(mine.x-2*shotArtScale,mine.y-5*shotArtScale,4*shotArtScale,2*shotArtScale);}
+    const baseShotArtScale=tankArtScale(g.gameVersion);
+    for(const mine of g.mines) if((precisionPolish(g.gameVersion)?g.tanks[mine.owner]?.team===g.tanks[g.viewer].team:mine.owner===g.viewer||g.snow)&&this.visibleAt(mine.x)) {const shotArtScale=baseShotArtScale*(g.tanks[mine.owner]?.bodyScale??1);ctx.fillStyle=weaponById(mine.weapon).color;ctx.beginPath();ctx.ellipse(mine.x,mine.y,9*shotArtScale,4*shotArtScale,0,0,7);ctx.fill();ctx.fillStyle='#eeb58a';ctx.fillRect(mine.x-2*shotArtScale,mine.y-5*shotArtScale,4*shotArtScale,2*shotArtScale);}
     if(!g.introLocked&&g.phase!=='lobby')for(const t of g.tanks)
       this.crewAnimation.update(t,g.elapsed,g.movingUntil[t.id]>g.elapsed||g.phase==='flying'&&g.current===t.id||g.itemCues.some(cue=>cue.tank===t.id)||g.crewCheerAge(t.id)!==null||g.crewShockAge(t.id)!==null,
         this.crewLanding);
@@ -545,6 +550,7 @@ export class Renderer {
     const largerProjectiles=enlargedBattleProjectiles(g.gameVersion);
     for(const p of g.projectiles) {
       if(p.delay>0) continue;
+      const sizeMultiplier=g.tanks[p.owner]?.bodyScale??1,shotArtScale=baseShotArtScale*sizeMultiplier;
       if(!vectorProjectiles(g.gameVersion)&&!p.fireBoosted&&!p.transfer&&weaponHasTrail(p.weapon,g.gameVersion)&&p.trail.length>1){ctx.save();const first=p.trail[0],last=p.trail[p.trail.length-1],weapon=weaponById(p.weapon),color=weapon.color,rear=projectileRearExtent(weapon.shape??p.weapon,4-p.penetrations)*shotArtScale,angle=Math.atan2(p.vy,p.vx);ctx.translate(-Math.cos(angle)*rear,-Math.sin(angle)*rear);const fade=ctx.createLinearGradient(first.x,first.y,last.x,last.y);fade.addColorStop(0,color+'00');fade.addColorStop(1,color);ctx.strokeStyle=fade;ctx.globalAlpha=MODERN_TRAIL_ALPHA;ctx.lineWidth=MODERN_TRAIL_WIDTH*shotArtScale;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();p.trail.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.stroke();ctx.restore();}
       if(p.fireBoosted){ctx.save();let previous:{x:number;y:number}=p;for(let i=p.trail.length-1;i>=0;i-=6){
         const q=p.trail[i],weight=(i+1)/p.trail.length;
@@ -554,11 +560,11 @@ export class Renderer {
       ctx.save();ctx.translate(p.x,p.y);
       if(largerProjectiles&&isWaterShell(p.weapon)&&!p.healing&&!p.transfer){
         const {halfWidth,height}=waterFlightSize(p.weapon,g.gameVersion,p.digBoost);
-        paintWaterFlight(ctx,p.weapon,halfWidth,height,this.reducedMotion?0:this.time+p.phase,p.fireBoosted,p.vx);
+        paintWaterFlight(ctx,p.weapon,halfWidth*sizeMultiplier,height*sizeMultiplier,this.reducedMotion?0:this.time+p.phase,p.fireBoosted,p.vx);
         ctx.restore();continue;
       }
       ctx.rotate(Math.atan2(p.vy,p.vx));
-      const weapon=weaponById(p.weapon),shape=p.healing?'medical':p.transfer?'transfer':weapon.shape??p.weapon;ctx.save();const size=projectileBattleScale(p.healing?'cannon-normal':shape,g.gameVersion);ctx.scale(size,size);projectileArt(ctx,shape,p.healing?'#8bb977':p.transfer?'#63adbd':weapon.color,this.time+p.phase,4-p.penetrations);if(p.fireBoosted)paintBoostStars(ctx,shape,(this.reducedMotion?0:this.time)+p.phase,4-p.penetrations);ctx.restore();
+      const weapon=weaponById(p.weapon),shape=p.healing?'medical':p.transfer?'transfer':weapon.shape??p.weapon;ctx.save();const size=projectileBattleScale(p.healing?'cannon-normal':shape,g.gameVersion)*sizeMultiplier;ctx.scale(size,size);projectileArt(ctx,shape,p.healing?'#8bb977':p.transfer?'#63adbd':weapon.color,this.time+p.phase,4-p.penetrations);if(p.fireBoosted)paintBoostStars(ctx,shape,(this.reducedMotion?0:this.time)+p.phase,4-p.penetrations);ctx.restore();
       if(p.healing){const cross=shotArtScale*(largerProjectiles?1.24:1);ctx.save();ctx.scale(cross,cross);ctx.fillStyle='#fff8e8';ctx.fillRect(-1.5,-5,3,10);ctx.fillRect(-5,-1.5,10,3);ctx.restore();}
       if(p.homing) {ctx.strokeStyle='#bddce3';ctx.lineWidth=2*shotArtScale;ctx.beginPath();ctx.arc(0,0,11*shotArtScale,0,Math.PI*2);ctx.stroke();}ctx.restore();
       if(p.homing&&(!fog||p.lockTarget!==null&&g.tanks[p.lockTarget]&&g.visible(g.tanks[p.lockTarget]))&&this.visibleAt(p.lockX)) {ctx.save();ctx.strokeStyle='#d6efdfb0';ctx.lineWidth=1.5;ctx.setLineDash([4,6]);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(p.lockX,p.lockY);ctx.stroke();ctx.setLineDash([]);ctx.beginPath();ctx.arc(p.lockX,p.lockY,15+Math.sin(p.lockAge*12)*4,0,7);ctx.stroke();ctx.beginPath();ctx.moveTo(p.lockX-23,p.lockY);ctx.lineTo(p.lockX-13,p.lockY);ctx.moveTo(p.lockX+13,p.lockY);ctx.lineTo(p.lockX+23,p.lockY);ctx.stroke();ctx.restore();}
@@ -591,5 +597,26 @@ export class Renderer {
     this.drawItemCues();
     for(const t of g.texts) {if(!this.visibleAt(t.x)||fog&&t.tankId!==undefined&&g.tanks[t.tankId]&&!g.visible(g.tanks[t.tankId])) continue;ctx.globalAlpha=clamp(t.life,0,1);ctx.font=`bold ${18*g.layoutScale}px "PingFang SC",sans-serif`;ctx.textAlign='center';ctx.strokeStyle='#fff8e8';ctx.lineWidth=3*g.layoutScale;ctx.strokeText(t.text,t.x,t.y);ctx.fillStyle=t.color;ctx.fillText(t.text,t.x,t.y);}ctx.globalAlpha=1;
     ctx.restore();
+    this.drawEdgeReactions();
+  }
+  private drawEdgeReactions(){
+    const g=this.game,c=this.ctx,w=this.canvas.clientWidth,h=this.canvas.clientHeight;
+    if(g.introLocked||g.phase==='lobby'||g.phase==='ended'||!w||!h)return;
+    const cues:EdgeReaction[]=[];
+    for(const t of g.tanks){
+      if(!g.visible(t)||t.hp<=0||t.outOfBounds)continue;
+      const shock=g.crewShockAge(t.id),cheer=g.crewCheerAge(t.id),heal=this.crewAnimation.healAge(t.id,g.elapsed);
+      const tears=this.crewAnimation.cryAge(t.id,g.elapsed),cry=tears!==null&&tears<1.9?tears:null;
+      const taunt=tears===null?g.bossTauntAge(t):null;
+      const kind=cry!==null?'hurt':shock!==null?'shock':heal!==null?'heal':cheer!==null?'cheer':taunt!==null?'taunt':null;
+      if(kind===null)continue;
+      const scale=tankArtScale(g.gameVersion)*(t.bodyScale??1),sx=w/this.viewWidth,sy=h/this.viewHeight;
+      cues.push({crew:t.crew,color:teamFlag(t.team).color,kind,age:cry??shock??heal??cheer??taunt??0,
+        x:(t.x-this.offsetX-10*t.direction*scale)*sx,y:(t.y+18-71*scale-this.offsetY)*sy,
+        rx:17*scale*sx,ry:16*scale*sy});
+    }
+    if(!cues.length)return;
+    c.save();c.setTransform(this.canvas.width/w,0,0,this.canvas.height/h,0,0);
+    paintEdgeReactions(c,cues,w,h,this.time,this.reducedMotion);c.restore();
   }
 }

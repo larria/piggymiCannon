@@ -10,8 +10,9 @@ export const SEA_RING_CORE={xRadius:3,yRadius:4,yCenter:-9};
 export const contactCore=(weapon?:WeaponId)=>weapon==='sea-special'?SEA_RING_CORE:PRECISE_CORE;
 export type Incoming={vx:number;vy:number};
 function bodyRim(t:Tank,x:number,y:number,slope:number,rx:number,ry:number,incoming?:Incoming){
- const dx=x-t.x,dy=y-t.y,c=Math.cos(slope),s=Math.sin(slope);
- const px=(dx*c+dy*s)*t.direction/rx,py=(-dx*s+dy*c+9)/ry;
+ const body=t.bodyScale??1,dx=x-t.x,dy=y-t.y,c=Math.cos(slope),s=Math.sin(slope);
+ rx*=body;ry*=body;
+ const px=(dx*c+dy*s)*t.direction/rx,py=(-dx*s+dy*c-18+27*body)/ry;
  if(incoming){
   const speed=Math.hypot(incoming.vx,incoming.vy);
   if(speed>0){const vx=(incoming.vx*c+incoming.vy*s)*t.direction/speed/rx,vy=(-incoming.vx*s+incoming.vy*c)/speed/ry;

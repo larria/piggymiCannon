@@ -57,23 +57,23 @@ test('only the field ticket announces human item use, clearing the marker and lo
   g.update=()=>{};g.itemCues[0].age=.22;
   r.focusAt(t.x,t.y-130*g.layoutScale);for(let i=0;i<10;i++)r.draw(.04);
   const c=r.ctx,original=c.roundRect,originalStroke=c.stroke,originalArc=c.arc;
-  let ticketTop=Infinity,markerCount=0,ringCount=0;
+  let ticketTop=Infinity,markerCount=0,ringCount=0,markerCenter=0,ringCenter=0;
   c.roundRect=function(x:number,y:number,w:number,h:number,...rest:any[]){
    if(w===88&&h===32){const m=this.getTransform();ticketTop=m.f+y*m.d;}
    return original.call(this,x,y,w,h,...rest);
   };
   c.stroke=function(...args:any[]){
-   if(c.strokeStyle==='#d8b774'&&c.lineWidth===1.5)markerCount++;
+   if(c.strokeStyle==='#d8b774'&&c.lineWidth===1.5){markerCount++;markerCenter=c.getTransform().f;}
    return originalStroke.apply(this,args);
   };
   c.arc=function(x:number,y:number,radius:number,...args:any[]){
-   if(x===0&&y===0&&radius===14&&c.fillStyle==='#fff8e8')ringCount++;
+   if(x===0&&y===0&&radius===14&&c.fillStyle==='#fff8e8'){ringCount++;ringCenter=c.getTransform().f;}
    return originalArc.call(this,x,y,radius,...args);
   };
   const cues=g.itemCues,frame=(withTicket:boolean,progress:number|null)=>{
    g.itemCues=withTicket?cues:[];r.skipProgress=progress;ticketTop=Infinity;markerCount=0;ringCount=0;r.draw(0);
    const a=r.cueAnchors.find((v:any)=>v.tank.id===t.id);
-   return {ticket:Number.isFinite(ticketTop),markerCount,ringCount,ringBottom:a?.ringY!=null?(a.ringY+14*g.layoutScale-r.offsetY)*r.ratio:null,ticketTop};
+   return {ticket:Number.isFinite(ticketTop),markerCount,ringCount,markerCenter,ringCenter,ringBottom:a?.ringY!=null?(a.ringY+14*g.layoutScale-r.offsetY)*r.ratio:null,ticketTop,markerBobMax:1.5*g.layoutScale*r.ratio};
   };
   try{return {alone:frame(false,null),ticket:frame(true,null),ring:frame(false,.58),both:frame(true,.58)};}
   finally{c.roundRect=original;c.stroke=originalStroke;c.arc=originalArc;}
@@ -83,6 +83,7 @@ test('only the field ticket announces human item use, clearing the marker and lo
  expect(report.ticket.markerCount).toBe(0);
  expect(report.ring.markerCount).toBe(0);
  expect(report.ring.ringCount).toBe(1);
+ expect(Math.abs(report.ring.ringCenter-report.alone.markerCenter)).toBeLessThanOrEqual(report.alone.markerBobMax+.01);
  expect(report.both.markerCount).toBe(0);
  expect(report.both.ringBottom).not.toBeNull();
  expect(report.both.ticket).toBe(true);

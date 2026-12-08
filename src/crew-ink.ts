@@ -26,6 +26,12 @@ export function profileEyes(c:CanvasRenderingContext2D,x:number,y:number,r:numbe
  if(lashes&&!closed)stroke(c,'#69452a',1,p=>{const side=far?1:-1;p.moveTo(side*r*.62,-r*.85);p.lineTo(side*r*1.04,-r*1.21);p.moveTo(side*r*.88,-r*.54);p.lineTo(side*r*1.27,-r*.77);});
  c.restore();
 }
+export function tauntMouth(c:CanvasRenderingContext2D,x:number,y:number){
+ c.save();c.translate(x,y);
+ ink(c,'M-7 1Q1 3 8-3Q8 5 1 6Q-5 6-7 1Z','#713d36','#57352c',1.1);
+ ink(c,'M-5 1.6Q1 3 7-1.6L6 1Q0 4.3-4 3Z','#fff1d9');
+ c.restore();
+}
 export function steadyMouth(c:CanvasRenderingContext2D,x:number,y:number){
  stroke(c,'#78443a',1.45,p=>{p.moveTo(x-4,y);p.quadraticCurveTo(x-.25,y+1.7,x+4.6,y+.2);});
 }

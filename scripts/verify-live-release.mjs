@@ -106,7 +106,24 @@ try{
   check(tanks.every(t=>t.itemSlots.join(',')==='double,double,boost,boost'),'离线乱斗的初始道具异常');
   offlineSoloBrawlVerified=true;
  }
+ let offlineBossHuntVerified=false;
+ if(parts[0]>6||parts[0]===6&&parts[1]>=1){
+  if(offlineSoloBrawlVerified){
+   await page.locator('#close-dialog').click();
+   await page.locator('#exit-match').click();await page.locator('[data-action="leave-match"]').click();
+  }
+  await page.locator('#boss-hunt').click();
+  await page.locator('#fire-button:enabled').waitFor({timeout:20000});
+  check(await page.locator('.boss-hud').count()===1,'离线围猎缺少 BOSS 信息卡');
+  check(await page.getByRole('img',{name:'BOSS 粉钻勋章'}).isVisible(),'离线围猎缺少粉钻勋章');
+  await page.locator('.battle-stage [data-dialog="settings"]').click();await page.locator('#copy-battle-snapshot').click();
+  const shot=await page.evaluate(()=>JSON.parse(window.__releaseSnapshot.match(/```json\n([\s\S]*?)\n```/)[1]));
+  offlineBossHuntVerified=shot.current.config.ruleset==='boss-hunt'&&shot.current.config.map==='factory'&&shot.current.tanks.filter(t=>t.team===shot.current.tanks[0].team).length===3;
+  const boss=shot.current.tanks.find(t=>t.boss);
+  check(boss?.bodyScale===1.5&&boss.difficulty==='expert'&&boss.itemSlots?.length===4&&boss.itemSlots.every(x=>x===null),'离线围猎 BOSS 体积、难度或道具异常');
+  check(offlineBossHuntVerified,'离线围猎阵容或地图异常');
+ }
  check(errors.length===0,errors.join('\n'));
- writeFileSync(reportFile,JSON.stringify({formatVersion:1,version,base,verifiedAt:new Date().toISOString(),liveBundleMatchesLocal:true,offlineReload:true,offlinePixi:true,allOfflineAudioHashesMatch:true,audioFiles:files.length,precacheURLs:precache.length,range,actualMap:snapshot.initial.config.map,mapName:snapshot.initial.mapName,seed:snapshot.initial.config.seed,world:snapshot.initial.world,snapshotFormatVersion:snapshot.formatVersion,allMaterialHashesVerifiedOffline:!!snapshot.assetResources?.total,actualMapMusicPlayedOffline:true,allFourPortraitsDecodedOffline:true,allOfflinePortraitHashesMatch:true,portraitBackup,offlinePendingSlotsVerified,offlineTurnPulseVerified,angleNudgesVerified,independentSwitchesEnabled:true,assistanceSettingsVerified,offlineReplayVerified,offlineReplayExchangeVerified,healingComboVerified,offlineMedalUI,offlineSoloBrawlVerified,humanCounterSnapshot,unfinishedReplayNoScore,emptyMeterVerified,powerMarkerVerified,midpointAimVerified,localReplayBytes,...state,errors},null,2)+'\n');
+ writeFileSync(reportFile,JSON.stringify({formatVersion:1,version,base,verifiedAt:new Date().toISOString(),liveBundleMatchesLocal:true,offlineReload:true,offlinePixi:true,allOfflineAudioHashesMatch:true,audioFiles:files.length,precacheURLs:precache.length,range,actualMap:snapshot.initial.config.map,mapName:snapshot.initial.mapName,seed:snapshot.initial.config.seed,world:snapshot.initial.world,snapshotFormatVersion:snapshot.formatVersion,allMaterialHashesVerifiedOffline:!!snapshot.assetResources?.total,actualMapMusicPlayedOffline:true,allFourPortraitsDecodedOffline:true,allOfflinePortraitHashesMatch:true,portraitBackup,offlinePendingSlotsVerified,offlineTurnPulseVerified,angleNudgesVerified,independentSwitchesEnabled:true,assistanceSettingsVerified,offlineReplayVerified,offlineReplayExchangeVerified,healingComboVerified,offlineMedalUI,offlineSoloBrawlVerified,offlineBossHuntVerified,humanCounterSnapshot,unfinishedReplayNoScore,emptyMeterVerified,powerMarkerVerified,midpointAimVerified,localReplayBytes,...state,errors},null,2)+'\n');
  console.log(`v${version} 线上入口与本地一致；离线Pixi、4头像、${files.length}音频、完整曲尾、地图与快照通过`);
 }finally{await context.close();await browser.close();}

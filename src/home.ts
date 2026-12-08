@@ -34,9 +34,10 @@ export function homeMarkup(){
   <div class="home-hero">
    <div class="home-copy">
     <h1 id="home-title">集结炮手，<br><span>上战场${burningCannonball}</span></h1>
-    <p>单人练炮、随机组队混战，也能和朋友同屏或联机。</p>
+    <p>单人练炮、组队围猎，也能和朋友同屏或联机。</p>
     <div class="home-actions">
      <button id="quick-start" class="button button-dark">快速开战 ${icon('arrow')}</button>
+     <button id="boss-hunt" class="button button-outline" aria-label="围猎 BOSS" title="在钢铁工厂三对一挑战王牌 BOSS">${icon('boss-hunt')} 围猎 BOSS</button>
      <button id="solo-brawl" class="button button-outline">${icon('brawl')} 绝地乱斗</button>
      <button id="start-button" class="button button-outline">${icon('battle-setup')} 准备战斗</button>
      <button class="button button-outline" data-dialog="replays">${icon('play')} 对局录像</button>
@@ -97,7 +98,12 @@ export function paintHomeArt(canvas:HTMLCanvasElement){
  disc(500,108,61,'#f2d192');disc(500,108,49,'#f7daa3');
  stroke('M57 130h88m-61 11h73m440-52h73m-86 12h54','#a0aa8c',1.3);
  stroke('M153 105q13-10 25 1 13-10 24 0m-24-19q9-7 17 0 9-7 17 0','#74866e',1.4);
- c.setLineDash([4,8]);stroke('M248 224Q368 60 490 100T627 162','#805d43',2.2);c.setLineDash([]);
+ // The first tangent leaves the painted muzzle on the bore axis.
+ const cannonAngle=36,bore=cannonAngle*Math.PI/180;
+ const muzzleX=271+34*2.12*Math.cos(bore),muzzleY=319-2.12*(13+34*Math.sin(bore));
+ c.setLineDash([4,8]);
+ stroke(`M${muzzleX} ${muzzleY}C${muzzleX+123*Math.cos(bore)} ${muzzleY-123*Math.sin(bore)} 491 79 627 162`,'#805d43',2.2);
+ c.setLineDash([]);
  disc(627,162,4.2,'#97533f');
  const tuft=(x:number,y:number)=>stroke(`M${x-6} ${y-4}l6 4-1-7m1 7 6-4`,'#627b55',1.5);
  [[47,380],[97,357],[265,329],[529,352],[672,327],[700,331]].forEach(([x,y])=>tuft(x,y));
@@ -111,5 +117,5 @@ export function paintHomeArt(canvas:HTMLCanvasElement){
  crew('dad','beetle',91,336,1.4,1,16);
  crew('fish','water',625,330,1.46,-1,20);
  crew('fox','laser',460,319,1.63,-1,36);
- crew('mimi','cannon',271,319,2.12,1,36);
+ crew('mimi','cannon',271,319,2.12,1,cannonAngle);
 }

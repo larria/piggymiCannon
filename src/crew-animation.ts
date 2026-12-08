@@ -20,23 +20,24 @@ export class CrewAnimationClock {
  private readonly tears=new Map<number,{reaction:NonNullable<Tank['reaction']>;from:number;until:number}>();
  private elapsed=-Infinity;
  reset(){this.poses.clear();this.tears.clear();this.elapsed=-Infinity;}
- update(t:Tank,elapsed:number,busy:boolean,predictLanding?:(tank:Tank)=>{footY:number;bottom:number}){
+ update(t:Tank,elapsed:number,busy:boolean,predictLanding?:(tank:Tank)=>{footY:number;bottom:number;hitFall?:boolean}){
   if(elapsed<this.elapsed)this.reset();
   this.elapsed=elapsed;
   const prior=this.poses.get(t.id),tear=this.tears.get(t.id);
   const alive=t.hp>0&&!t.outOfBounds;
+  const cryingHit=t.boss&&!t.reaction?.bullseye?null:t.reaction;
   if(!alive)this.tears.delete(t.id);
-  else if(t.reaction&&t.reaction!==tear?.reaction){
-   const duration=reactionSeconds(t.reaction.kind),from=elapsed-(duration-t.reaction.remaining);
-   this.tears.set(t.id,{reaction:t.reaction,from,until:from+duration*2});
+  else if(cryingHit&&cryingHit!==tear?.reaction){
+   const duration=reactionSeconds(cryingHit.kind),from=elapsed-(duration-cryingHit.remaining);
+   this.tears.set(t.id,{reaction:cryingHit,from,until:from+duration*2});
   }else if(tear&&elapsed>=tear.until)this.tears.delete(t.id);
   const falling=isCrewFalling(t);
   let fallCryAt=prior?.fallCryAt??null,landedAt=prior?.landedAt??-Infinity,healedAt=prior?.healedAt??-Infinity;
   if(falling){
    // This is total predicted drop from takeoff, not the distance remaining above the landing.
    if(fallCryAt===null&&predictLanding){
-    const {footY,bottom}=predictLanding(t);
-    if(significantCrewFall(t.fallStart,footY,bottom))fallCryAt=elapsed;
+    const {footY,bottom,hitFall}=predictLanding(t);
+    if(hitFall||significantCrewFall(t.fallStart,footY,bottom))fallCryAt=elapsed;
    }
   }else{
    if(fallCryAt!==null&&alive&&!t.parachute)landedAt=elapsed;

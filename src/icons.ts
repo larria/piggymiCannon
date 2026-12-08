@@ -3,6 +3,7 @@ const paths: Record<string,string> = {
   copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/>',
   gamepad:'<path d="M8 7h8c3 0 5 2 5 5l1 3c.5 3-2 4-4 2l-2-2H8l-2 2c-2 2-4.5 1-4-2l1-3c0-3 2-5 5-5Zm-1 4v4m-2-2h4m6-1h.01m3 2h.01"/>',
   home:'<path d="m3 11 9-8 9 8M5 10v11h14V10m-9 11v-6h4v6"/>',
+  'boss-hunt':'<path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="8"/><path d="M8 14v-3h8v3H8zm3-3V9h4l2-2M9 16h6"/>',
   brawl:'<path d="m8 14 9-9 4-2-2 4-9 9m-3.5-3.5 5 5M9 15l-5 5m-1-1 2 2M11 9 7 5 3 3l2 4 4 4m4 4 1 1m1-3 1 1m-3.5 3.5 5-5M15 15l5 5m-1 1 2-2"/>',
   'battle-setup':'<path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/>',
   flag:'<path d="M5 21V3m0 1h14l-3 5 3 5H5"/>',
