@@ -20,7 +20,7 @@ for(const [name,width,height,touch] of screens)test.describe(name,()=>{
   const roster=await page.locator('.scoreboard .portrait-button').evaluateAll(els=>els.map(e=>({size:e.getBoundingClientRect().width,boss:!!e.closest('.boss-hud')})));
   expect(roster.find(r=>r.boss)!.size).toBeGreaterThan(roster.find(r=>!r.boss)!.size);
   await expect(page.locator('.boss-hud .player-role')).toHaveText(/BOSS/);
-  await expect(page.getByRole('img',{name:'BOSS 粉钻勋章'})).toBeVisible();
+  await expect(page.getByRole('img',{name:'BOSS 专属勋章'})).toBeVisible();
   await expect(page.locator('#map-label')).toHaveText(/^钢铁工厂(?: ·|$)/);
   const state=await page.evaluate(()=>{
    const q=(window as any).__qa,g=q.game,boss=g.tanks.find((t:any)=>t.boss);q.renderer.finishTour();g.update=()=>{};

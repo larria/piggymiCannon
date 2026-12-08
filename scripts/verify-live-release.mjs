@@ -115,7 +115,7 @@ try{
   await page.locator('#boss-hunt').click();
   await page.locator('#fire-button:enabled').waitFor({timeout:20000});
   check(await page.locator('.boss-hud').count()===1,'离线围猎缺少 BOSS 信息卡');
-  check(await page.getByRole('img',{name:'BOSS 粉钻勋章'}).isVisible(),'离线围猎缺少粉钻勋章');
+  check(await page.getByRole('img',{name:'BOSS 专属勋章'}).isVisible(),'离线围猎缺少 BOSS 专属勋章');
   await page.locator('.battle-stage [data-dialog="settings"]').click();await page.locator('#copy-battle-snapshot').click();
   const shot=await page.evaluate(()=>JSON.parse(window.__releaseSnapshot.match(/```json\n([\s\S]*?)\n```/)[1]));
   offlineBossHuntVerified=shot.current.config.ruleset==='boss-hunt'&&shot.current.config.map==='factory'&&shot.current.tanks.filter(t=>t.team===shot.current.tanks[0].team).length===3;
