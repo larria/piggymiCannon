@@ -396,7 +396,7 @@ export class Renderer {
     if(vehicle)paintVehicle(ctx,vehicle,t.angle,this.time,firing,moving,rage,this.reducedMotion);
     if(rage)paintRage(ctx,this.time,this.reducedMotion,true);
     const breathing=breathingPose(t.hp,this.time+t.id*.5,t.maxHP,t.vehicleId);
-    const action=falling?'fall':t.reaction&&(!t.boss||t.reaction.bullseye)?'hurt':t.parachute?'parachute':celebrating?'win':fired?'fire':moving?'move':'idle';
+    const action=falling?'fall':t.reaction&&(!t.boss||t.reaction.bullseye||t.reaction.bossHit)?'hurt':t.parachute?'parachute':celebrating?'win':fired?'fire':moving?'move':'idle';
     const idle=g.phase!=='lobby'&&g.phase!=='ended'&&!g.introLocked?this.crewAnimation.idleAge(t.id,g.elapsed):null;
     paintCrew(ctx,t,this.time,action,breathing,firing,this.reducedMotion,idle,cryAge,rage,this.crewAnimation.healAge(t.id,g.elapsed),g.crewCheerAge(t.id),g.crewShockAge(t.id),g.bossTauntAge(t));
     ctx.restore();

@@ -78,24 +78,28 @@ for(const [name,width,height,touch] of screens)test.describe(name,()=>{
  });
 });
 
-test('a grazing shell produces a BOSS taunt on screen, then a bullseye replaces it with tears',async({page,browserName})=>{
+test('a whole miss shows a BOSS taunt and an off-centre hit replaces it with tears',async({page,browserName})=>{
  await boot(page,false);await page.locator('#boss-hunt').click();
  const result=await page.evaluate(()=>{
   const {game:g,renderer:r}=(window as any).__qa,boss=g.tanks.find((t:any)=>t.boss);
-  r.finishTour();g.update=()=>{};g.fog=false;g.land.protectedMask.set(g.land.mask);
+  r.finishTour();const update=g.update.bind(g);g.update=()=>{};g.fog=false;g.land.protectedMask.set(g.land.mask);
   r.focusAt(boss.x,boss.y-90);for(let i=0;i<40;i++)r.draw(.04);
   const point=(dx:number)=>({...g.launch(g.active,'cannon-special'),x:boss.x+dx,y:boss.y-58.5,vx:0,vy:400,age:1});
-  g.explode(point(44),boss.id);g.elapsed+=.28;g.blasts.length=0;g.particles.length=0;g.texts.length=0;g.shake=0;
-  r.draw(0);
+  g.fire();g.explode(point(270));g.projectiles.length=0;
+  for(let i=0;i<20;i++)update(.04);
+  g.blasts.length=0;g.particles.length=0;g.texts.length=0;g.shake=0;r.draw(0);
   const before={taunt:g.bossTauntAge(boss),cry:r.crewAnimation.cryAge(boss.id,g.elapsed)};
-  (window as any).__bossBullseye=()=>{g.explode(point(0),boss.id);r.draw(0);return {taunt:g.bossTauntAge(boss),cry:r.crewAnimation.cryAge(boss.id,g.elapsed)};};
+  (window as any).__bossGraze=()=>{
+   const hp=boss.hp;g.explode(point(44),boss.id);r.draw(0);
+   return {taunt:g.bossTauntAge(boss),cry:r.crewAnimation.cryAge(boss.id,g.elapsed),lostHealth:boss.hp<hp};
+  };
   return before;
  });
- expect(result.taunt).toBeCloseTo(.28);
+ expect(result.taunt).toBeGreaterThan(0);
  expect(result.cry).toBeNull();
- if(process.env.BOSS_CAPTURE)await page.screenshot({path:`${process.env.BOSS_CAPTURE}/${browserName}-boss-taunt.png`,scale:'css'});
- const direct=await page.evaluate(()=>(window as any).__bossBullseye());
- expect(direct).toEqual({taunt:null,cry:0});
+ if(process.env.BOSS_CAPTURE_EXPRESSIONS)await page.screenshot({path:`${process.env.BOSS_CAPTURE_EXPRESSIONS}/${browserName}-boss-taunt.png`,scale:'css'});
+ const graze=await page.evaluate(()=>(window as any).__bossGraze());
+ expect(graze).toEqual({taunt:null,cry:0,lostHealth:true});
 });
 
 test('off-screen expressions paint once per reacting crew and disappear on screen or in hostile fog',async({page,browserName})=>{

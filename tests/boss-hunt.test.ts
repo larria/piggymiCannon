@@ -10,8 +10,8 @@ import {originalWeapon} from '../src/original-ballistics';
 import {ReplayPlayer,ReplayRecorder,exportReplay,parseReplayFile} from '../src/replay';
 import {edgeReactionSlots,type EdgeReaction} from '../src/edge-reactions';
 
-const version='6.1.0';
-const game=(seed=41)=>new Game({ruleset:'boss-hunt',slots:bossHuntSlots(seed),map:'sky',mapChoice:'random',seed},version);
+const version='6.1.2';
+const game=(seed=41,gameVersion=version)=>new Game({ruleset:'boss-hunt',slots:bossHuntSlots(seed),map:'sky',mapChoice:'random',seed},gameVersion);
 
 test('boss hunt always draws a 3v1 roster, with all four difficulties for partners and a five percent Mimi Dragon draw',()=>{
  const crews=new Set<string>(),levels=new Set<string>(),vehicles=new Set<string>();let dragons=0;
@@ -79,58 +79,63 @@ test('BOSS starts with no items, cannot use items or take supplies, and leaves t
  assert.equal(mimi.items.boost,1);
 });
 
-test('BOSS taunts after a graze or a nearby miss, but cries after a bullseye or losing support to a shell',()=>{
+test('only a completely missed attack makes BOSS taunt; splash and body contacts cry',()=>{
+ const g=game(),boss=g.tanks.find(t=>t.boss)!,mimi=g.tanks[0],clock=new CrewAnimationClock();
+ g.land.protectedMask.set(g.land.mask);
+ g.start();g.current=mimi.id;
+ const start=()=>{g.phase='aiming';assert.ok(g.fire());};
+ const finish=()=>{g.projectiles.length=0;g.update(.03);assert.equal(g.phase,'resolving');for(let i=0;i<19;i++)g.update(.03);};
+ const impact=(dx:number,target?:number,weapon:WeaponId='cannon-normal')=>{
+  const p={...g.launch(mimi,weapon),x:boss.x+dx,y:boss.y-52,vx:0,vy:400,age:1};
+  (g as any).explode(p,target);
+ };
+ start();assert.equal(g.bossTauntAge(boss),null);impact(300);finish();
+ assert.ok(g.bossTauntAge(boss)!>=0);
+ g.elapsed+=1.26;assert.equal(g.bossTauntAge(boss),null);
+ // A pellet missing after an earlier hit must not turn a mixed volley into a taunt.
+ g.elapsed+=2;boss.reaction=null;start();const before=boss.hp;
+ impact(44,boss.id);assert.ok(boss.hp<before);
+ clock.update(boss,g.elapsed,false);assert.equal(clock.cryAge(boss.id,g.elapsed),0);
+ impact(400);finish();assert.equal(g.bossTauntAge(boss),null);
+ g.elapsed+=3;boss.reaction=null;start();const hp=boss.hp;
+ impact(52);assert.ok(boss.hp<hp,'splash must take HP without body contact');
+ assert.equal(boss.reaction?.bossHit,true);finish();assert.equal(g.bossTauntAge(boss),null);
+ // Flying off-map still counts as a miss even without any explosion.
+ g.elapsed+=3;boss.reaction=null;start();finish();assert.ok(g.bossTauntAge(boss)!>=0);
+});
+
+test('a small fall caused by enemy excavation cries while falling and for one second after landing',()=>{
  const g=game(),boss=g.tanks.find(t=>t.boss)!,mimi=g.tanks[0],clock=new CrewAnimationClock();
  g.land.mask.fill(0);g.land.protectedMask.fill(0);
- for(let x=0;x<g.worldWidth;x++){g.land.column(x,700,719,true);g.land.column(x,729,g.worldHeight,true);}
+ for(let x=0;x<g.worldWidth;x++){g.land.column(x,700,719);g.land.column(x,729,g.worldHeight,true);}
  g.land.rebuild();Object.assign(boss,{x:900,y:682});Object.assign(mimi,{x:500,y:682});
- const boom=(dx:number,weapon:WeaponId='cannon-special')=>{
-  const x=boss.x+dx,p={...g.launch(mimi,weapon),vx:0,vy:400,age:1};
-  const hit=g.firstImpact(p,x,boss.y-130,x,boss.y+30)!;
-  (g as any).explode({...p,x:hit.x,y:hit.y},hit.tank?.id);
-  return hit.tank?.id;
- };
- const before=boss.hp;
- assert.equal(boom(44),boss.id);clock.update(boss,0,false);
- assert.ok(boss.hp<before);
- assert.equal(boss.reaction?.bullseye,undefined);
- assert.equal(clock.cryAge(boss.id,0),null);
- assert.equal(g.bossTauntAge(boss),0);
- g.elapsed=1.24;assert.equal(g.bossTauntAge(boss),1.24);
- g.elapsed=1.25;assert.equal(g.bossTauntAge(boss),null);
- assert.equal(boom(300),undefined);assert.equal(g.bossTauntAge(boss),null);
- const grazed=boss.hp;
- assert.equal(boom(85,'dragon-special'),undefined);assert.equal(boss.hp,grazed);assert.equal(g.bossTauntAge(boss),0);
- assert.equal(boom(0),boss.id);assert.equal(boss.reaction?.bullseye,true);
- assert.equal(boom(44),boss.id);assert.equal(boss.reaction?.bullseye,true);
- assert.equal(g.bossTauntAge(boss),null);
- clock.update(boss,g.elapsed,false);assert.equal(clock.cryAge(boss.id,g.elapsed),0);
- g.elapsed=5;boss.reaction=null;clock.update(boss,g.elapsed,false);assert.equal(clock.cryAge(boss.id,g.elapsed),null);
- boom(85,'dragon-special');assert.equal(g.bossTauntAge(boss),0);
- g.land.protectedMask.fill(0,700*g.worldWidth,719*g.worldWidth);
- g.land.rebuild();
+ g.start();g.current=mimi.id;assert.ok(g.fire());
  g.crater(boss.x,boss.y+28,30,26,{owner:mimi.id,weapon:'cannon-special'});
  const landing=()=>({footY:g.support(boss.x,boss.y+18),bottom:g.worldHeight,hitFall:g.bossWasShotOff(boss)});
  assert.equal(landing().footY,729);assert.equal(g.bossWasShotOff(boss),true);
- assert.equal(g.bossTauntAge(boss),null);
- clock.update(boss,5,false,landing);assert.equal(clock.cryAge(boss.id,5),0);
- for(let i=0;i<120&&boss.fallVelocity;i++)(g as any).updateTanks(1/60);
+ clock.update(boss,0,false,landing);assert.equal(clock.cryAge(boss.id,0),0);
+ g.projectiles.length=0;
+ for(let i=0;i<24;i++)g.update(.03);
  assert.equal(boss.y,711);assert.equal(g.bossWasShotOff(boss),false);
  assert.equal(g.bossTauntAge(boss),null);
- clock.update(boss,5.6,false,landing);
- assert.ok(clock.cryAge(boss.id,6.5)!>.8);
- assert.equal(clock.cryAge(boss.id,6.61),null);
+ clock.update(boss,1,false,landing);
+ assert.ok(clock.cryAge(boss.id,1.9)!>.8);
+ assert.equal(clock.cryAge(boss.id,2.01),null);
 });
 
-test('a boss hunt replay imports and reproduces the original roster, scale and flight',()=>{
- const g=game(22);g.start();
+for(const replayVersion of ['6.1.1',version])test(`a Boss hunt replay recorded on ${replayVersion} preserves the roster and its balance`,()=>{
+ const g=game(22,replayVersion);g.start();
  const recorder=new ReplayRecorder(g);
- assert.ok(g.fire());for(let i=0;i<75;i++)g.update(1/60);
+ assert.ok(g.fire());for(let i=0;i<145;i++)g.update(1/60);
  const player=new ReplayPlayer(parseReplayFile(exportReplay(recorder.export()),version));
  for(let i=0;i<300&&!player.done;i++)player.advance(1/30);
  assert.equal(player.done,true);
  assert.equal(player.verified,true);assert.equal(player.game.config.ruleset,'boss-hunt');
  assert.deepEqual(player.game.tanks.map(t=>[t.crew,t.vehicleId,t.bodyScale,t.maxHP]),g.tanks.map(t=>[t.crew,t.vehicleId,t.bodyScale,t.maxHP]));
+ const boss=player.game.tanks.find(t=>t.boss)!;
+ assert.equal(boss.maxHP,Math.round(vehicleById(boss.vehicleId!).hp*(replayVersion==='6.1.1'?4:BOSS_HP)));
+ assert.equal(player.game.shotDamageMultiplier(boss),replayVersion==='6.1.1'?1.95:BOSS_DAMAGE);
+ assert.equal(player.game.shotCraterScale(boss),replayVersion==='6.1.1'?1.25:BOSS_CRATER);
  recorder.detach();
 });
 

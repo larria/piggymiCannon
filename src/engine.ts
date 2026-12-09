@@ -50,7 +50,7 @@ import {significantCrewFall} from './crew-animation';
 import {launchSpeed,minimumPower,MIN_POWER} from './ballistics';
 import {modernSupplyTiming,SUPPLY_APPROACH_SECONDS,SUPPLY_LANDING_SECONDS,type SupplyObservation} from './supply-camera';
 import {makeRng} from './rng';
-import {BOSS_TEAM,BOSS_HP,BOSS_SCALE,BOSS_DAMAGE,BOSS_CRATER,BOSS_SHELL_REACH,BOSS_SHELL_PERIMETER} from './boss-hunt';
+import {BOSS_TEAM,BOSS_SCALE,BOSS_SHELL_REACH,BOSS_SHELL_PERIMETER,bossBalance,modernBossHunt} from './boss-hunt';
 import {SOLO_BRAWL_ITEMS,supplyType} from './solo-brawl';
 export {makeRng} from './rng';
 export {WORLD_W,WORLD_H,BOTTOM_Y};
@@ -67,7 +67,7 @@ export interface Tank {
   items:Record<ItemId,number>; frozen:number; boost:boolean; itemUsed:boolean;
   fallVelocity:number; fallStart:number; shots:number; damage:number;
   tactics:number; turnsTaken:number; itemReadyTurn:Record<ItemId,number>;
-  doubleShot:boolean;reaction:{kind:'direct'|'graze'|'fall';remaining:number;bullseye?:true}|null;
+  doubleShot:boolean;reaction:{kind:'direct'|'graze'|'fall';remaining:number;bullseye?:true;bossHit?:true}|null;
   vehicleId:VehicleId|null;maxHP:number;minAngle:number;maxAngle:number;moveSpeed:number;moveDistance:number;nextActionAt:number;lastDelay:number;poisoned:boolean;immobile:number;
   selectedWeapon:WeaponId;lastPower:number|null;poisonOwner?:number;actionTime:number;movedThisTurn:number;itemDelay:number;delayCommitted:boolean;outOfBounds:boolean;
 }
@@ -111,6 +111,21 @@ export class Game {
   private readonly crewCheers=new Map<number,number>();
   private readonly crewShocks=new Map<number,number>();
   private bossTauntAt=-Infinity;
+  private bossAttack:'pending'|'hit'|null=null;
+  private readonly bossBalance;
+  private readonly trackBossAttacks:boolean;
+  private noteBossHit(t:Tank,owner:number,cry=false){
+    const attacker=this.tanks[owner];
+    if(!this.trackBossAttacks||!t.boss||!attacker||attacker.team===t.team)return;
+    if(this.bossAttack!==null)this.bossAttack='hit';
+    this.bossTauntAt=-Infinity;
+    // Keep the exact same cry pose for any contact; this is cosmetic and does not affect damage.
+    if(cry&&t.hp>0&&!t.outOfBounds)t.reaction={kind:'direct',remaining:1.4,bossHit:true};
+  }
+  private finishBossAttack(){
+    if(this.bossAttack==='pending'&&this.tanks.some(t=>t.boss&&t.hp>0&&!t.outOfBounds&&!t.fallVelocity))this.bossTauntAt=this.elapsed;
+    this.bossAttack=null;
+  }
   private readonly crewImpactDamage=new Map<number,{action:number;damage:number}>();
   private crewMoodAge(times:Map<number,number>,id:number,duration:number){const age=this.elapsed-(times.get(id)??Infinity);return age>=0&&age<duration?age:null;}
   crewCheerAge(id:number){return this.tanks[id]?.hp>0&&!this.tanks[id].outOfBounds?this.crewMoodAge(this.crewCheers,id,1.9):null;}
@@ -133,7 +148,7 @@ export class Game {
     }
   }
   bossTauntAge(t:Tank){
-    if(!t.boss||t.hp<=0||t.outOfBounds||t.fallVelocity>0||t.reaction?.bullseye)return null;
+    if(!t.boss||t.hp<=0||t.outOfBounds||t.fallVelocity>0||t.reaction?.bullseye||t.reaction?.bossHit)return null;
     const age=this.elapsed-this.bossTauntAt;
     return age>=0&&age<1.25?age:null;
   }
@@ -193,6 +208,8 @@ export class Game {
     this.config={slots:defaultSlots(),map:'valley',timer:0,fallDamage:false,seed:Date.now(),...config};
     this.config.fallDamage=!!this.config.fallDamage;
     if(this.config.ruleset==='boss-hunt'){this.config.map='factory';this.config.mapChoice='factory';}
+    this.bossBalance=bossBalance(gameVersion);
+    this.trackBossAttacks=this.config.ruleset==='boss-hunt'&&modernBossHunt(gameVersion);
     if(modernAssistance(gameVersion)){this.config.powerAssist=!!this.config.powerAssist;this.config.tankBlocking=!!this.config.tankBlocking;}
     if(this.config.slots.length!==4||slotProblem(this.config.slots))throw new Error(slotProblem(this.config.slots)??'需要四个固定槽位');
     this.trace=new BattleTrace(this.config.seed);this.rng=this.diagnosticRng(makeRng(this.config.seed));
@@ -222,7 +239,7 @@ export class Game {
   }
   private diagnosticRng(raw:()=>number){return ()=>{const value=raw();this.trace.rngIndex++;if(!this.visualRandom)this.recordBattle('rng',`随机抽取 #${this.trace.rngIndex} = ${value}`,{value,state:this.trace.rngState});return value;};}
   private recordBattle(type:string,summary:string,data:Record<string,any>={},pin=false,merge=false){return this.trace.record({time:this.elapsed,action:this.turn+1,round:this.roundNumber,actor:this.tanks[this.current]?.id??null,type,summary,data},pin,merge);}
-  private traceRules(){return {...(this.config.ruleset==='boss-hunt'?{bossHunt:{team:BOSS_TEAM,bodyScale:BOSS_SCALE,healthMultiplier:BOSS_HP,damageMultiplier:BOSS_DAMAGE,craterScale:BOSS_CRATER}}:{}),...(positionFirstAI(this.gameVersion)?{aiItemStrategy:'position-first-v1'}:{}),...(adaptiveAI(this.gameVersion)?{aiDistanceModel:positionFirstAI(this.gameVersion)?'viewport-distance-v2':'viewport-distance-v1',aiTeamSafety:causalAIShotSafety(this.gameVersion)?'causal-native-excavation-v2':'virtual-native-excavation-v1',aiSkipWaitSeconds:3,aiNearDistanceFraction:.2}:{}),...(causalAIShotSafety(this.gameVersion)?{aiSelfRescue:'wait-once-live-chain-v1',aiSupportStrategy:'three-native-head-impacts-v1',aiTransferStrategy:'expert-safe-landing-v1'}:{}),...(finalAIRecovery(this.gameVersion)?{aiFinalSafety:'deterministic-safe-miss-recovery-v1'}:{}),...(modernAssistance(this.gameVersion)?{powerAssist:!!this.config.powerAssist,tankBlocking:!!this.config.tankBlocking}:{}),...(sourceRangeModel(this.gameVersion)?{launchModel:'source-range-linear-v1',launchReference:{range:43,fullSpeed:730,gravity:230},carrierGravity:'uniform-per-map',fallSpeedFactor:1.15,supplyFallLimit:300,aiNormalErrorBase:70,idleAimPreparation:true,corpseBodyModel:'source-aabb-until-out-v1'}:{}),...(sourceHoming(this.gameVersion)?{homingModel:'source-lookahead-v1',homingProbeRadius:SOURCE_HOMING_RADIUS,restoreMaximumFraction:restoreFraction(this.gameVersion),dukeSpeedMultiplier:49/43}:{}),...(this.minimumShotPower===MIN_POWER?{minimumPower:MIN_POWER,projectileOwnCollision:false,friendlyFireAllowsSelfSplash:true,restoreFalloff:'impact-distance-v1'}:{}),...(modernWeather(this.gameVersion)?{weatherCycle:'full-rounds-v1',weatherCombinedChance:1/40,weatherClearRounds:WEATHER_CLEAR_ROUNDS}:{}),...(this.motionScale!==1?{motionVersion:'screen-tempo-v1',motionScale:this.motionScale}:{}),eraDamageVersion:referenceCalibration(this.gameVersion)?SOURCE_ATTRIBUTE_VERSION:ERA_DAMAGE_VERSION,...(referenceCalibration(this.gameVersion)?{bodyModel:'source-aabb-v1',damageReference:'fixed-foot-v1',battleArtScale:tankArtScale(this.gameVersion),bridgeThickness:REFERENCE_BRIDGE_THICKNESS,...(this.layoutScale>1?{mapLayout:'expanded-platform-spacing-v1'}:{})}:{}),雾:this.fog,火线:!!this.fireLine,雪:this.snow,自伤:!!this.config.selfDamage,友伤:!!this.config.friendlyFire,坠落伤害:!!this.config.fallDamage,直接选择暴龙:!!this.config.allowDragon};}
+  private traceRules(){return {...(this.config.ruleset==='boss-hunt'?{bossHunt:{team:BOSS_TEAM,bodyScale:BOSS_SCALE,healthMultiplier:this.bossBalance.health,damageMultiplier:this.bossBalance.damage,craterScale:this.bossBalance.crater}}:{}),...(positionFirstAI(this.gameVersion)?{aiItemStrategy:'position-first-v1'}:{}),...(adaptiveAI(this.gameVersion)?{aiDistanceModel:positionFirstAI(this.gameVersion)?'viewport-distance-v2':'viewport-distance-v1',aiTeamSafety:causalAIShotSafety(this.gameVersion)?'causal-native-excavation-v2':'virtual-native-excavation-v1',aiSkipWaitSeconds:3,aiNearDistanceFraction:.2}:{}),...(causalAIShotSafety(this.gameVersion)?{aiSelfRescue:'wait-once-live-chain-v1',aiSupportStrategy:'three-native-head-impacts-v1',aiTransferStrategy:'expert-safe-landing-v1'}:{}),...(finalAIRecovery(this.gameVersion)?{aiFinalSafety:'deterministic-safe-miss-recovery-v1'}:{}),...(modernAssistance(this.gameVersion)?{powerAssist:!!this.config.powerAssist,tankBlocking:!!this.config.tankBlocking}:{}),...(sourceRangeModel(this.gameVersion)?{launchModel:'source-range-linear-v1',launchReference:{range:43,fullSpeed:730,gravity:230},carrierGravity:'uniform-per-map',fallSpeedFactor:1.15,supplyFallLimit:300,aiNormalErrorBase:70,idleAimPreparation:true,corpseBodyModel:'source-aabb-until-out-v1'}:{}),...(sourceHoming(this.gameVersion)?{homingModel:'source-lookahead-v1',homingProbeRadius:SOURCE_HOMING_RADIUS,restoreMaximumFraction:restoreFraction(this.gameVersion),dukeSpeedMultiplier:49/43}:{}),...(this.minimumShotPower===MIN_POWER?{minimumPower:MIN_POWER,projectileOwnCollision:false,friendlyFireAllowsSelfSplash:true,restoreFalloff:'impact-distance-v1'}:{}),...(modernWeather(this.gameVersion)?{weatherCycle:'full-rounds-v1',weatherCombinedChance:1/40,weatherClearRounds:WEATHER_CLEAR_ROUNDS}:{}),...(this.motionScale!==1?{motionVersion:'screen-tempo-v1',motionScale:this.motionScale}:{}),eraDamageVersion:referenceCalibration(this.gameVersion)?SOURCE_ATTRIBUTE_VERSION:ERA_DAMAGE_VERSION,...(referenceCalibration(this.gameVersion)?{bodyModel:'source-aabb-v1',damageReference:'fixed-foot-v1',battleArtScale:tankArtScale(this.gameVersion),bridgeThickness:REFERENCE_BRIDGE_THICKNESS,...(this.layoutScale>1?{mapLayout:'expanded-platform-spacing-v1'}:{})}:{}),雾:this.fog,火线:!!this.fireLine,雪:this.snow,自伤:!!this.config.selfDamage,友伤:!!this.config.friendlyFire,坠落伤害:!!this.config.fallDamage,直接选择暴龙:!!this.config.allowDragon};}
   private landPose(t:Tank,groundedOnly=false):DefeatPose|null {
     if(t.outOfBounds||t.y+18>=this.worldHeight||t.x<0||t.x>this.worldWidth)return null;
     const foot=this.support(t.x,t.y+18),near=Math.abs(foot-(t.y+18))<=28;
@@ -255,6 +272,7 @@ export class Game {
     if(turnItemPolish(this.gameVersion))current.aiItemUsedAt=this.aiItemUsedAt;
     if(playerSupplyTiming(this.gameVersion))Object.assign(current,{progress:this.progress,pendingSupply:this.pendingSupply});
     if(this.scaledSupplyCadence)current.lastSupplyDelivery=this.lastSupplyDelivery;
+    if(this.trackBossAttacks)Object.assign(current,{bossAttack:this.bossAttack,bossTauntAt:Number.isFinite(this.bossTauntAt)?this.bossTauntAt:null});
     if(this.matchBgm)current.bgm=this.matchBgm;
     if(backgroundMarkers(this.gameVersion))current.dashboardHuman=this.dashboardHuman;
     current.terrain={mask:packTerrain(this.land.mask),protectedMask:packTerrain(this.land.protectedMask),revision:this.land.revision};
@@ -267,6 +285,10 @@ export class Game {
     if(snapshot.format!=='piggy-battle-snapshot'||snapshot.formatVersion!==1)throw new Error('不支持的快照格式');
     const g=new Game(snapshot.initial.config,snapshot.gameVersion,recordedWorld(snapshot.initial.world,snapshot.gameVersion)),state=JSON.parse(JSON.stringify(snapshot.current),(_key,v)=>v==='Infinity'?Infinity:v==='-Infinity'?-Infinity:v==='NaN'?NaN:v);
     for(const key of RESTORE_KEYS)if(key in state)(g as any)[key]=['volleyTargets','fallOrigins'].includes(key)?new Map(state[key]):state[key];
+    if(g.trackBossAttacks){
+      g.bossAttack=state.bossAttack==='pending'||state.bossAttack==='hit'?state.bossAttack:null;
+      g.bossTauntAt=Number.isFinite(state.bossTauntAt)&&state.bossTauntAt<=g.elapsed?state.bossTauntAt:-Infinity;
+    }
     if(modernSupplyTiming(g.gameVersion)&&state.supplyObservation)g.supplyObservation=state.supplyObservation;
     if(backgroundMarkers(g.gameVersion)&&('dashboardHuman' in state)){if(state.dashboardHuman!==null&&(!Number.isInteger(state.dashboardHuman)||g.tanks[state.dashboardHuman]?.controller!=='human'))throw Error('录像仪表盘归属无效');g.dashboardHuman=state.dashboardHuman;}
     if(modernWeather(g.gameVersion))for(const key of ['restoring','firstSupplyChecked','nextSupplyAction','weatherObservation','weatherNextRound','weatherCooldownUntil','weatherSnow'] as const)if(key in state)(g as any)[key]=state[key];
@@ -415,7 +437,7 @@ export class Game {
     const vehicleId=choice?resolveVehicle(choice,this.rng,!boss&&!(precisionPolish(this.gameVersion)&&seat.controller==='ai')):null,v=vehicleId?vehicleById(vehicleId):null;
     const ammo=Object.fromEntries(ALL_WEAPONS.map(w=>[w.id,v?0:w.ammo])) as Record<WeaponId,number>;
     if(v) {ammo[v.normal]=Infinity;ammo[v.special]=Infinity;}
-    const maxHP=Math.round((v?.hp??150)*(boss?BOSS_HP:1));
+    const maxHP=Math.round((v?.hp??150)*(boss?this.bossBalance.health:1));
     return {id,slot,...(boss?{boss:true as const,bodyScale:BOSS_SCALE}:{}),crew:seat.crew,team:seat.team,controller:seat.controller,difficulty:seat.difficulty,name:CREW[seat.crew].name,x,y:this.ground(x)-18,hp:maxHP,shield:0,fuel:100,angle:startingAngle(v?.minAngle??5,v?.maxAngle??175,matchPolish(this.gameVersion)),power:matchPolish(this.gameVersion)&&seat.controller==='human'?this.minimumShotPower:68,direction:id===0?1:-1,
       ammo,...(matchPolish(this.gameVersion)?{powerMarker:null,battleStats:emptyCombat()}:{}),
       items:Object.fromEntries(ITEMS.map(i=>[i.id,startingItems.filter(item=>item===i.id).length])) as Record<ItemId,number>,
@@ -687,8 +709,8 @@ export class Game {
   muzzle(t:Tank,angle=t.angle) {
     return muzzleGeometry(t,angle,this.tankSlope(t),t.direction,tankArtScale(this.gameVersion)*(t.bodyScale??1));
   }
-  shotDamageMultiplier(t:Tank|undefined){return t?.boss?BOSS_DAMAGE:1;}
-  shotCraterScale(t:Tank|undefined){return t?.boss?BOSS_CRATER:1;}
+  shotDamageMultiplier(t:Tank|undefined){return t?.boss?this.bossBalance.damage:1;}
+  shotCraterScale(t:Tank|undefined){return t?.boss?this.bossBalance.crater:1;}
   launch(t:Tank,weapon:WeaponId,angle=t.angle,power=t.power):Projectile {
     const vector=this.aim(t,angle),muzzle=this.muzzle(t,angle);
     const spec=weaponById(weapon),speed=launchSpeed(weapon,Math.max(this.minimumShotPower,power),weapon==='sniper'?2:spec.speed??1,this.gravity*launchGravityMultiplier(weapon,weapon==='sniper'?.27:spec.gravity??1,this.gameVersion),this.gameVersion);
@@ -746,6 +768,7 @@ export class Game {
       if(reserved?.boost!==undefined)this.consumeItem('boost',reserved.boost);
     }
     this.rememberHumanDashboard();this.observation={kind:'ground',target:null,point:null};this.phase='flying';this.setArmedAmmo(null);this.firedBy=t.id;
+    if(this.trackBossAttacks&&!t.boss&&!transfer&&!healing&&!selfRescue)this.bossAttack='pending';
     if(!transfer&&!healing&&Number.isFinite(t.ammo[id])) t.ammo[id]--;
     t.shots++;this.credit(t,'shots');if(t.doubleShot&&t.boost)this.credit(t,'comboShots');
     if(causalAIShotSafety(this.gameVersion))delete t.aiStuck;
@@ -933,6 +956,7 @@ export class Game {
         this.burst(p.x,p.y,8,spec.color);return true;
       }
       if(effect==='orbital'&&!p.sub) {
+        if(hitTank?.boss)this.noteBossHit(hitTank,p.owner,true);
         const markerCore=hitTank&&preciseContact(hitTank,p.x,p.y,this.tankSlope(hitTank),this.gameVersion,{vx:p.vx,vy:p.vy},p.weapon);
         if(!originalBallistics(this.gameVersion))this.excavateImpact(p,12,!ellipseExcavation(this.gameVersion)&&impactPolish(this.gameVersion)&&markerCore?0:8,markerCore?hitTank?.id:undefined);this.burst(p.x,p.y,12,'#b8cfea');
         this.projectiles.push(this.traceProjectile({...p,x:p.x,y:-50,vx:0,vy:680,sub:true,trail:[],age:0,delay:0.3},p.traceId));return true;
@@ -990,7 +1014,7 @@ export class Game {
       }
     }
     if(removed)for(const {t,pose} of affected){t.aiCalibration??={stableShots:0,disturbed:false};t.aiCalibration.terrainPending??={...pose,event};}
-    for(const t of this.tanks) if(t.hp>0&&this.support(t.x,t.y+18)-18>t.y+3 && t.fallVelocity===0) { t.fallStart=t.y;t.fallVelocity=1;this.fallOrigins.set(t.id,{event,source:traceClone(source??null),terrain:{x,y,radius,depth,removed},cause:'地形支撑被破坏'});if(t.boss)this.bossTauntAt=-Infinity; }
+    for(const t of this.tanks) if(t.hp>0&&this.support(t.x,t.y+18)-18>t.y+3 && t.fallVelocity===0) { t.fallStart=t.y;t.fallVelocity=1;this.fallOrigins.set(t.id,{event,source:traceClone(source??null),terrain:{x,y,radius,depth,removed},cause:'地形支撑被破坏'});if(t.boss){this.bossTauntAt=-Infinity;if(removed&&attacker)this.noteBossHit(t,attacker.id);} }
     if(modernBackpack(this.gameVersion)){
       this.crates=this.crates.filter(c=>{
         const dx=(clamp(x,c.x-15,c.x+15)-x)/radius,dy=(clamp(y,c.y-14,c.y+14)-y)/depth;
@@ -1091,7 +1115,10 @@ export class Game {
       this.mines.splice(index,1);
       this.explode({...this.launch(this.tanks[mine.owner],mine.weapon),x:mine.x,y:mine.y,boost:mine.boost,boostSources:mine.boostSources??{fire:null,rage:1,snow:1,inherited:mine.boost},traceParent:mine.traceOrigin,traceLaunch:mine.traceLaunch,mineArmed:true});
     }
-    if(this.config.ruleset==='boss-hunt'){
+    if(this.trackBossAttacks){
+      const target=this.tanks[p.pierceContact?.target??directTarget??-1];
+      if(target?.boss&&target.hp>0)this.noteBossHit(target,p.owner,true);
+    }else if(this.config.ruleset==='boss-hunt'){
       const boss=damageGeometry.find(hit=>hit.tank.boss);
       if(boss&&boss.tank.team!==this.tanks[p.owner]?.team){
         const t=boss.tank,body=t.bodyScale??1,full=direct&&(p.pierceContact?.target??directTarget)===t.id;
@@ -1142,8 +1169,9 @@ export class Game {
     const damageEvent=this.recordBattle('damage',summary,detail,t.hp<=0);
     if(t.hp<=0){const fallOrigin=this.fallOrigins.get(t.id) as any,trigger=fallOrigin?.source;const chain=['fall','out'].includes(context.cause)?`；触发：${fallOrigin?.cause??'失去地形支撑'}${trigger?`，${this.tanks[trigger.owner]?.name??trigger.owner}的${weaponById(trigger.weapon).name}挖土#${fallOrigin.event}`:''}`:'';this.recordBattle('death',`‼ ${t.name}倒地：${cause}，${source}／${weapon}；最后一击 #${damageEvent}，HP ${hpBefore}→0${chain}`,{target:t.id,cause:context.cause,damageEvent,lethal:detail,fallOrigin,defeat:t.defeat,outOfBounds:t.outOfBounds},true);}
     if(t.hp<=redHealthLimit(t))t.poisoned=false;
-    // Later pellets in the same volley cannot erase the BOSS's bullseye reaction.
-    if(amount>0&&!t.reaction?.bullseye) t.reaction={kind:actual>0?reaction:'graze',remaining:reaction==='direct'?1.4:reaction==='fall'?1.2:0.7};
+    // Later pellets cannot overwrite an existing BOSS hit with a shorter reaction.
+    if(amount>0&&!t.reaction?.bullseye&&!t.reaction?.bossHit) t.reaction={kind:actual>0?reaction:'graze',remaining:reaction==='direct'?1.4:reaction==='fall'?1.2:0.7};
+    if(actual>0||absorbed>0)this.noteBossHit(t,owner,true);
     if(owner!==t.id&&actual>0) this.tanks[owner].damage+=actual;
     if(actual>0&&this.tanks[owner]?.team!==t.team){this.credit(this.tanks[owner],'damage',actual);if(t.hp<=0)this.credit(this.tanks[owner],'kills');}
     if(absorbed) this.float(t.x+16,t.y-43,`护盾 −${absorbed}`,'#75a7af');
@@ -1712,6 +1740,8 @@ export class Game {
       if(this.projectiles.length===0) {this.phase='resolving';this.resolveHazardTime=.55;this.resolveTime=OBSERVATION_SECONDS[this.observation?.kind??'ground'];this.recordBattle('observation','弹着后观察战场',{...this.observation,seconds:this.resolveTime});this.volleyTargets.clear();}
     } else if(this.phase==='resolving') {
       this.resolveTime-=dt;this.resolveHazardTime=Math.max(0,this.resolveHazardTime-dt);
+      // Judge the whole volley, including cascading blasts and the immediate hazard window.
+      if(this.bossAttack!==null&&this.resolveHazardTime<=0)this.finishBossAttack();
       // The final shot keeps its full projectile chain and original hazard window;
       // only the redundant settled observation before victory is shortened.
       if(matchPolish(this.gameVersion)&&this.resolveHazardTime<=0&&this.tanks.every(t=>t.hp<=0||t.fallVelocity===0)&&new Set(this.tanks.filter(t=>t.hp>0).map(t=>t.team)).size<=1){this.checkWin();return;}

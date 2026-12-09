@@ -122,6 +122,10 @@ try{
   const boss=shot.current.tanks.find(t=>t.boss);
   check(boss?.bodyScale===1.5&&boss.difficulty==='expert'&&boss.itemSlots?.length===4&&boss.itemSlots.every(x=>x===null),'离线围猎 BOSS 体积、难度或道具异常');
   check(offlineBossHuntVerified,'离线围猎阵容或地图异常');
+  if(version==='6.1.2'){
+   const rules=shot.initial.rules?.bossHunt;
+   check(rules?.healthMultiplier===3&&rules.damageMultiplier===1.2&&rules.craterScale===1.05,'离线围猎未采用新版 BOSS 平衡参数');
+  }
  }
  check(errors.length===0,errors.join('\n'));
  writeFileSync(reportFile,JSON.stringify({formatVersion:1,version,base,verifiedAt:new Date().toISOString(),liveBundleMatchesLocal:true,offlineReload:true,offlinePixi:true,allOfflineAudioHashesMatch:true,audioFiles:files.length,precacheURLs:precache.length,range,actualMap:snapshot.initial.config.map,mapName:snapshot.initial.mapName,seed:snapshot.initial.config.seed,world:snapshot.initial.world,snapshotFormatVersion:snapshot.formatVersion,allMaterialHashesVerifiedOffline:!!snapshot.assetResources?.total,actualMapMusicPlayedOffline:true,allFourPortraitsDecodedOffline:true,allOfflinePortraitHashesMatch:true,portraitBackup,offlinePendingSlotsVerified,offlineTurnPulseVerified,angleNudgesVerified,independentSwitchesEnabled:true,assistanceSettingsVerified,offlineReplayVerified,offlineReplayExchangeVerified,healingComboVerified,offlineMedalUI,offlineSoloBrawlVerified,offlineBossHuntVerified,humanCounterSnapshot,unfinishedReplayNoScore,emptyMeterVerified,powerMarkerVerified,midpointAimVerified,localReplayBytes,...state,errors},null,2)+'\n');

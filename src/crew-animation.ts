@@ -25,7 +25,7 @@ export class CrewAnimationClock {
   this.elapsed=elapsed;
   const prior=this.poses.get(t.id),tear=this.tears.get(t.id);
   const alive=t.hp>0&&!t.outOfBounds;
-  const cryingHit=t.boss&&!t.reaction?.bullseye?null:t.reaction;
+  const cryingHit=t.boss&&!t.reaction?.bullseye&&!t.reaction?.bossHit?null:t.reaction;
   if(!alive)this.tears.delete(t.id);
   else if(cryingHit&&cryingHit!==tear?.reaction){
    const duration=reactionSeconds(cryingHit.kind),from=elapsed-(duration-cryingHit.remaining);

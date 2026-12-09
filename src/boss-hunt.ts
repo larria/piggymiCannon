@@ -2,13 +2,17 @@ import {DIFFICULTIES} from './catalog';
 import {defaultSlots,type Slot} from './crew';
 import {makeRng} from './rng';
 import {resolveVehicle} from './vehicles';
+import {compareVersions} from './version';
 
 export const BOSS_TEAM=0;
 export const BOSS_SCALE=1.5;
-export const BOSS_HP=4;
-export const BOSS_DAMAGE=1.95;
-// Increase the two axes by 25%, for about 56% more excavation area.
-export const BOSS_CRATER=1.25;
+const originalBossBalance={health:4,damage:1.95,crater:1.25};
+export const BOSS_HP=3;
+export const BOSS_DAMAGE=1.20;
+export const BOSS_CRATER=1.05;
+export const modernBossHunt=(version:string)=>!/^v?\d+\.\d+\.\d+$/.test(version)||compareVersions(version,'6.1.2')>=0;
+export const bossBalance=(version:string)=>modernBossHunt(version)
+ ?{health:BOSS_HP,damage:BOSS_DAMAGE,crater:BOSS_CRATER}:originalBossBalance;
 export const BOSS_SHELL_REACH=BOSS_SCALE*2;
 const diagonal=BOSS_SHELL_REACH*Math.SQRT1_2;
 export const BOSS_SHELL_PERIMETER=[[BOSS_SHELL_REACH,0],[diagonal,diagonal],[0,BOSS_SHELL_REACH],[-diagonal,diagonal],[-BOSS_SHELL_REACH,0],[-diagonal,-diagonal],[0,-BOSS_SHELL_REACH],[diagonal,-diagonal]] as const;

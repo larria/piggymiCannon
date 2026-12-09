@@ -326,7 +326,7 @@ function updateUI() {
     $(`#hp-${i}`).innerHTML=`${tank.hp} <small>/ ${tank.maxHP}</small>`;
     $(`#hp-bar-${i}`).style.width=`${tank.hp/tank.maxHP*100}%`;$(`#hp-bar-${i}`).classList.toggle('critical',isRedHealth(tank));
     $(`[data-hud="${i}"]`).classList.toggle('acting',game.current===i&&game.phase!=='ended');$(`[data-hud="${i}"]`).classList.toggle('eliminated',tank.hp<=0);
-    const impactMood=tank.reaction?.kind==='direct'?tank.boss&&!tank.reaction.bullseye?'擦伤':'哭泣':tank.reaction?.kind==='graze'?'擦伤':tank.reaction?.kind==='fall'?'摔伤':'';
+    const impactMood=tank.reaction?.kind==='direct'?tank.boss&&!tank.reaction.bullseye&&!tank.reaction.bossHit?'擦伤':'哭泣':tank.reaction?.kind==='graze'?'擦伤':tank.reaction?.kind==='fall'?'摔伤':'';
     const status=[tank.poisoned?'中毒':isRaging(tank)?'发怒 +50%':isRedHealth(tank)?'喘气中':'',tank.immobile?'禁移动':'',tank.doubleShot?'双发装填':'',tank.boost?'威力加强':'',tank.frozen?'冻结':'',tank.shield?`护盾 ${tank.shield}`:'',impactMood,tank.vehicleId?vehicleById(tank.vehicleId).name:''].filter(Boolean).join(' · ');
     $(`#status-${i}`).textContent=status;
     const portrait=$<HTMLButtonElement>(`[data-hud="${i}"] .portrait-button`);portrait.dataset.helpName=tank.name;portrait.dataset.helpColor=teamFlag(tank.team).color;portrait.dataset.helpDescription=`${status} · 生命 ${tank.hp}/${tank.maxHP}`;

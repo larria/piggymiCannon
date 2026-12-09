@@ -1,5 +1,7 @@
 export const RELEASE_NOTES=[
- '围猎 BOSS 换上全新专属勋章：金色放射外缘衬着深色珐琅和菱形宝石，小屏幕上也更容易与王牌盾章区分。',
+ '围猎 BOSS 下调生命、炮弹伤害和挖土范围，以三位精英 AI 组队约八成胜率为目标。',
+ '整次攻击完全打空才会让 BOSS 坏笑；正中、擦中、爆炸波及或打落都会让它哭泣。',
+ '围猎新增专属战报，突出咪猪头和 BOSS 的战绩，手机横屏底部只占一行。',
 ];
 export function readRelease(value:any):{version:string;notes:string[]}|null{
  if(typeof value?.version!=='string'||!/^v?\d+\.\d+\.\d+$/.test(value.version))return null;
