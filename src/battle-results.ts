@@ -25,19 +25,19 @@ function bossResultMarkup(g:Game,rows:ReturnType<typeof resultPlayers>,base:stri
  const number=(label:string,value:number)=>`<div><dt>${label}</dt><dd>${count(value)}</dd></div>`;
  const cards=[captain,boss].map(({tank:t,result:r,metrics:m,tier,condition})=>{
   const hp=Math.max(0,t.hp),remaining=hp/t.maxHP*100,vehicle=t.vehicleId?vehicleById(t.vehicleId).name:'炮术演习';
-  const achievement=equipped&&t.crew in equipped?equipped[t.crew]:g.config.competition?.titles?.[t.crew];
+  const achievement=t.controller==='human'?(equipped&&t.crew in equipped?equipped[t.crew]:g.config.competition?.titles?.[t.crew]):null;
   return `<article class="hunt-dossier ${t.boss?'hunt-dossier-boss':'hunt-dossier-captain'}" data-result-player="${t.id}" data-hunt-role="${t.boss?'boss':'captain'}">
-   <header><span class="result-avatar">${crewAvatar(t.crew,base)}${medalSvg(t.boss?'boss':tier)}</span><div class="hunt-dossier-name"><h3>${t.name}</h3>${!t.boss?titleMarkup(achievement):''}<span>${vehicle}</span></div><span class="hunt-role">${t.boss?'BOSS':'猎队队长'}</span></header>
+   <header><span class="result-avatar">${crewAvatar(t.crew,base)}${medalSvg(t.boss?'boss':tier)}</span><div class="hunt-dossier-name"><h3>${t.name}</h3>${titleMarkup(achievement)}<span>${vehicle}</span></div><span class="hunt-role">${t.boss?'BOSS':'猎队队长'}</span></header>
    <dl class="hunt-numbers">${number('对敌伤害',m.damage)}${number('击倒',m.kills)}${t.boss?number('开火',m.shots):number('己方治疗',m.healed)}</dl>
    <div class="hunt-vitals"><span>${hp>0?'剩余生命':t.defeatCause==='direct'?'被炮弹击倒':condition}</span><b>${count(hp)} / ${count(t.maxHP)}</b></div><div class="hunt-health" aria-hidden="true"><span style="width:${remaining}%"></span></div>
    ${r?`<div class="hunt-score" data-settled-crew="${r.crew}"><span>段位积分</span><b>${r.delta>0?'+':''}${r.delta} 分</b><span>${RANKS[r.newTier].name} · ${count(r.after)}</span></div>`:''}
   </article>`;
  }).join('');
- const allies=rows.filter(r=>r!==captain&&r!==boss).map(({tank:t,metrics:m})=>`<tr data-result-player="${t.id}"><th scope="row"><span>${crewAvatar(t.crew,base)}${t.name}</span></th><td>${count(m.damage)}</td><td>${count(m.kills)}</td><td>${count(m.healed)}</td></tr>`).join('');
+ const allies=rows.filter(r=>r!==captain&&r!==boss).map(({tank:t,metrics:m,result:r})=>`<tr data-result-player="${t.id}"><th scope="row"><span>${crewAvatar(t.crew,base)}${t.name}</span>${r?`<small class="hunt-ally-score" data-settled-crew="${t.crew}">${RANKS[r.newTier].name} · ${r.delta>0?'+':''}${r.delta} 分</small>`:''}</th><td>${count(m.damage)}</td><td>${count(m.kills)}</td><td>${count(m.healed)}</td></tr>`).join('');
  return `<div class="overlay-card result result-battle hunt-result" aria-labelledby="hunt-result-heading" data-hunt-outcome="${outcome}">
   <header class="result-head hunt-result-head"><span class="result-seal">${icon(outcome==='hunters'?'trophy':outcome==='boss'?'boss-hunt':'flag')}</span><div><h2 id="hunt-result-heading">${heading}</h2><p>钢铁工厂<span>·</span>${g.round} 轮<span>·</span>${duration(Math.max(0,g.elapsed-g.resultAge))}</p></div></header>
   <div class="result-body" tabindex="0" role="region" aria-label="围猎战报详情"><section class="hunt-duel" aria-label="队长与 BOSS 战绩">${cards}</section>
-   <section class="hunt-allies"><h3>队友战绩</h3><table aria-label="队友战绩"><thead><tr><th scope="col">炮手</th><th scope="col">对敌伤害</th><th scope="col">击倒</th><th scope="col">己方治疗</th></tr></thead><tbody>${allies}</tbody></table></section>${resultAchievements([captain])}</div>
+   <section class="hunt-allies"><h3>队友战绩</h3><table aria-label="队友战绩"><thead><tr><th scope="col">炮手</th><th scope="col">对敌伤害</th><th scope="col">击倒</th><th scope="col">己方治疗</th></tr></thead><tbody>${allies}</tbody></table></section>${resultAchievements(rows)}</div>
   <div class="replay-save-status" role="status"></div><footer class="result-footer"><button class="button button-dark" data-action="rematch">${icon('refresh')}再来一局</button><button class="button button-outline" data-action="return-home">${icon('home')}返回主界面</button><button class="button button-outline" data-action="save-replay">${icon('play')}保存录像</button></footer>
  </div>`;
 }

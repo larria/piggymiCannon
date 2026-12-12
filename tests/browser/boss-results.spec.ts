@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {boot} from './qa-app';
+import {boot,startBossHunt} from './qa-app';
 
 const displays=[
  ['desktop',1512,982,false,'hunters','咪猪头率队取得胜利','moss'],
@@ -11,7 +11,7 @@ const displays=[
 for(const [name,width,height,touch,outcome,title,theme] of displays)test.describe(name,()=>{
  test.use({viewport:{width,height},isMobile:touch,hasTouch:touch});
  test('the hunt result highlights both opponents and keeps all actions within reach',async({page,browserName})=>{
-  await boot(page,false);await page.locator('#boss-hunt').click();
+  await boot(page,false);await startBossHunt(page);
   await page.evaluate(({outcome,theme})=>{
    const {game:g,renderer:r,updateUI}=(window as any).__qa,boss=g.tanks.find((t:any)=>t.boss),mimi=g.tanks[0];
    document.documentElement.dataset.dailyTheme=theme;r.finishTour();g.update=()=>{};

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BOSS_TEAM,BOSS_HP,BOSS_DAMAGE,BOSS_CRATER,bossHuntSlots} from '../src/boss-hunt';
+import {BOSS_TEAM,BOSS_HP,BOSS_DAMAGE,BOSS_CRATER,bossHuntSetup,bossHuntSlots} from '../src/boss-hunt';
 import {Game} from '../src/engine';
 import {vehicleById} from '../src/vehicles';
 import {TURN_ITEMS,type WeaponId} from '../src/catalog';
@@ -10,7 +10,7 @@ import {originalWeapon} from '../src/original-ballistics';
 import {ReplayPlayer,ReplayRecorder,exportReplay,parseReplayFile} from '../src/replay';
 import {edgeReactionSlots,type EdgeReaction} from '../src/edge-reactions';
 
-const version='6.1.2';
+const version='6.1.3';
 const game=(seed=41,gameVersion=version)=>new Game({ruleset:'boss-hunt',slots:bossHuntSlots(seed),map:'sky',mapChoice:'random',seed},gameVersion);
 
 test('boss hunt always draws a 3v1 roster, with all four difficulties for partners and a five percent Mimi Dragon draw',()=>{
@@ -123,7 +123,7 @@ test('a small fall caused by enemy excavation cries while falling and for one se
  assert.equal(clock.cryAge(boss.id,2.01),null);
 });
 
-for(const replayVersion of ['6.1.1',version])test(`a Boss hunt replay recorded on ${replayVersion} preserves the roster and its balance`,()=>{
+for(const replayVersion of ['6.1.1','6.1.2',version])test(`a Boss hunt replay recorded on ${replayVersion} preserves the roster and its balance`,()=>{
  const g=game(22,replayVersion);g.start();
  const recorder=new ReplayRecorder(g);
  assert.ok(g.fire());for(let i=0;i<145;i++)g.update(1/60);
@@ -133,10 +133,55 @@ for(const replayVersion of ['6.1.1',version])test(`a Boss hunt replay recorded o
  assert.equal(player.verified,true);assert.equal(player.game.config.ruleset,'boss-hunt');
  assert.deepEqual(player.game.tanks.map(t=>[t.crew,t.vehicleId,t.bodyScale,t.maxHP]),g.tanks.map(t=>[t.crew,t.vehicleId,t.bodyScale,t.maxHP]));
  const boss=player.game.tanks.find(t=>t.boss)!;
- assert.equal(boss.maxHP,Math.round(vehicleById(boss.vehicleId!).hp*(replayVersion==='6.1.1'?4:BOSS_HP)));
+ assert.equal(boss.maxHP,vehicleById(boss.vehicleId!).hp*(replayVersion==='6.1.2'?3:4));
  assert.equal(player.game.shotDamageMultiplier(boss),replayVersion==='6.1.1'?1.95:BOSS_DAMAGE);
  assert.equal(player.game.shotCraterScale(boss),replayVersion==='6.1.1'?1.25:BOSS_CRATER);
  recorder.detach();
+});
+
+test('configurable hunt preserves the selected human and AI roles with fixed 3v1 teams and randomized tanks',()=>{
+ const setup=bossHuntSetup({boss:'fox',timer:60,seats:{mimi:{controller:'ai',difficulty:'normal'},dad:{controller:'human',difficulty:'hard'},fox:{controller:'human',difficulty:'easy'},fish:{controller:'ai',difficulty:'hard'}}},22,0);
+ const slots=bossHuntSlots(12,setup);
+ assert.deepEqual(slots.map(s=>[s.crew,s.team,s.controller,s.difficulty]),[
+  ['mimi',1,'ai','normal'],['dad',1,'human','hard'],['fox',BOSS_TEAM,'human','expert'],['fish',1,'ai','hard'],
+ ]);
+ assert.ok(slots.every(s=>s.enabled&&s.vehicle!=='dragon'));
+ assert.ok(new Set(Array.from({length:30},(_,seed)=>bossHuntSlots(seed,setup).map(s=>s.vehicle).join(','))).size>25);
+ const g=new Game({ruleset:'boss-hunt',slots,timer:setup.timer,seed:23},version);
+ g.start();
+ const boss=g.tanks.find(t=>t.boss)!;
+ assert.equal(boss.controller,'human');assert.equal(g.clock,60);
+ assert.deepEqual(g.backpack(boss),[null,null,null,null]);
+ assert.equal(g.progress?.competitors.find(c=>c.id===boss.id)?.controller,'human');
+ while(g.active!==boss)g.nextTurn();
+ assert.equal(g.humanTurn,true);
+ assert.ok(g.fire(),'human BOSS must be able to fire');
+});
+
+test('the hunt decider starts after 50 actions and only charges hunters; other matches and old recordings keep the old rule',()=>{
+ for(const gameVersion of ['6.1.2',version]){
+  const g=new Game({ruleset:'boss-hunt',slots:bossHuntSlots(22),seed:22,fog:false,fireLine:false},gameVersion);
+  g.start();g.turn=38;
+  const recorder=new ReplayRecorder(g);
+  const charged=new Set<number>();
+  while(g.turn<57){
+   const before=g.tanks.map(t=>t.hp);g.nextTurn();
+   const applies=g.turn>=(gameVersion===version?50:40)&&(gameVersion!==version||!g.active.boss);
+   for(const t of g.tanks)assert.equal(before[t.id]-t.hp,applies&&t===g.active?Math.ceil(t.maxHP*.08):0);
+   if(applies)charged.add(g.active.id);
+   assert.equal(g.isDecisiveTime,g.turn>=(gameVersion===version?50:40));
+  }
+  const boss=g.tanks.find(t=>t.boss)!;
+  assert.equal(charged.has(boss.id),gameVersion==='6.1.2');
+  assert.ok(g.tanks.filter(t=>!t.boss).every(t=>charged.has(t.id)));
+  const replay=new ReplayPlayer(parseReplayFile(exportReplay(recorder.export()),version));replay.advance(0);
+  assert.equal(replay.verified,true);
+  recorder.detach();
+ }
+ const regular=new Game({seed:22,fog:false,fireLine:false},version);
+ regular.start();regular.turn=39;regular.nextTurn();
+ assert.equal(regular.isDecisiveTime,true);
+ assert.equal(regular.active.maxHP-regular.active.hp,Math.ceil(regular.active.maxHP*.08));
 });
 
 test('edge reactions stay on the correct edge, reserve the minimap and do not cover another cue',()=>{

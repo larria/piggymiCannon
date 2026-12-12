@@ -780,6 +780,7 @@ dialog,.arsenal{scrollbar-gutter:stable}
 .hunt-health>span{display:block;height:100%;background:var(--hunt-fill)}
 .hunt-score{justify-content:flex-start;border-top:1px solid var(--hunt-rule);margin-top:8px;padding-top:7px}
 .hunt-score>b{color:var(--theme-ink)}
+.hunt-dossier-boss .hunt-score>b{color:#fff2de}
 .hunt-score>span:last-child{margin-left:auto;text-align:right}
 .hunt-allies{margin-top:12px;padding:0 2px}
 .hunt-allies h3{color:var(--theme-ink);font-size:13px;margin-bottom:5px}
@@ -789,6 +790,7 @@ dialog,.arsenal{scrollbar-gutter:stable}
 .hunt-allies thead{color:var(--theme-muted)}
 .hunt-allies tbody th>span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
 .hunt-allies tbody img{width:20px;height:20px;border-radius:50%;object-fit:cover}
+.hunt-ally-score{display:block;margin:2px 0 0 25px;color:var(--theme-muted);font-size:10px}
 .hunt-result .result-new-achievements{border:0;margin:8px 0 0}
 .hunt-result .result-new-achievements :is(h3,h3 small,.new-achievement-person>strong){color:#755d2f}
 .hunt-result .result-footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:6px;padding-top:6px}

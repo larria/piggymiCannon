@@ -113,6 +113,13 @@ try{
    await page.locator('#exit-match').click();await page.locator('[data-action="leave-match"]').click();
   }
   await page.locator('#boss-hunt').click();
+  const huntSetup=page.locator('#hunt-setup-form');
+  if(await huntSetup.count()){
+   check(await huntSetup.locator('.hunt-seat').count()===4,'离线围猎配置缺少角色');
+   await huntSetup.locator('.hunt-seat:not(.hunt-seat-boss):not([data-hunt-crew=mimi]) select[name=difficulty]').first().selectOption('hard');
+   await huntSetup.locator('select[name=timer]').selectOption('60');
+   await page.locator('#deploy-hunt').click();
+  }
   await page.locator('#fire-button:enabled').waitFor({timeout:20000});
   check(await page.locator('.boss-hud').count()===1,'离线围猎缺少 BOSS 信息卡');
   check(await page.getByRole('img',{name:'BOSS 专属勋章'}).isVisible(),'离线围猎缺少 BOSS 专属勋章');
@@ -125,6 +132,12 @@ try{
   if(version==='6.1.2'){
    const rules=shot.initial.rules?.bossHunt;
    check(rules?.healthMultiplier===3&&rules.damageMultiplier===1.2&&rules.craterScale===1.05,'离线围猎未采用新版 BOSS 平衡参数');
+  }
+  if(version==='6.1.3'){
+   const rules=shot.initial.rules?.bossHunt;
+   check(rules?.healthMultiplier===4&&rules.damageMultiplier===1.2&&rules.craterScale===1.05,'离线围猎未采用新版 BOSS 平衡参数');
+   check(rules.decisiveAction===50&&rules.decisiveDamage==='hunters-only','离线围猎决胜时刻规则异常');
+   check(shot.current.config.timer===60&&shot.current.tanks.some(t=>!t.boss&&t.controller==='ai'&&t.difficulty==='hard'),'离线围猎配置没有应用');
   }
  }
  check(errors.length===0,errors.join('\n'));

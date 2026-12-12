@@ -17,6 +17,7 @@ export async function boot(page:any,combat=true,map="factory",vehicle0="cannon",
  if(!baselineRef||source('setup.ts').includes("from './web-select'"))await page.addStyleTag({content:source('web-select.css')});
  if(!baselineRef||source('main.ts').includes('./daily-theme.css'))await page.addStyleTag({content:source('daily-theme.css')});
  if(!baselineRef||source('main.ts').includes('./home.css'))await page.addStyleTag({content:source('home.css')});
+ if(!baselineRef||source('main.ts').includes('./boss-hunt-setup.css'))await page.addStyleTag({content:source('boss-hunt-setup.css')});
  if(!combat)return;
  await page.locator('#start-button').click();await page.locator(`[data-choice="${vehicle0}"]`).click();
  await page.locator('[data-owner="1"]').click();await page.locator(`[data-choice="${vehicle1}"]`).click();
@@ -25,3 +26,7 @@ export async function boot(page:any,combat=true,map="factory",vehicle0="cannon",
 }
 
 export async function hold(page:any,locator:any){const r=await locator.boundingBox();await page.mouse.move(r.x+r.width/2,r.y+r.height/2);await page.mouse.down();await page.waitForTimeout(650);await page.mouse.up();}
+export async function startBossHunt(page:any){
+ await page.locator('#boss-hunt').click();
+ await page.locator('#deploy-hunt').click();
+}

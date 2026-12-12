@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {boot} from './qa-app';
+import {boot,startBossHunt} from './qa-app';
 import {defaultSlots} from '../../src/crew';
 import {THEMES} from '../../src/daily-theme';
 
@@ -16,6 +16,17 @@ for(const [name,width,height,touch] of screens)test.describe(name,()=>{
   expect(await page.locator('.home-actions').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
   if(process.env.BOSS_CAPTURE)await page.screenshot({path:`${process.env.BOSS_CAPTURE}/${browserName}-${name}-home.png`,scale:'css'});
   await page.getByRole('button',{name:'围猎 BOSS',exact:true}).click();
+  const setup=page.locator('dialog.hunt-setup-dialog');
+  await expect(setup.getByRole('heading',{name:'围猎 BOSS'})).toBeVisible();
+  await expect(setup.locator('.hunt-seat')).toHaveCount(4);
+  await expect(setup.getByText('钢铁工厂',{exact:true})).toBeVisible();
+  await expect(setup.getByRole('button',{name:'开始围猎'})).toBeInViewport({ratio:1});
+  expect(await setup.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  if(process.env.BOSS_SETUP_CAPTURE){
+   await setup.locator('[data-crew-portrait]').evaluateAll(images=>Promise.all(images.map(img=>(img as HTMLImageElement).decode().catch(()=>{}))));
+   await page.screenshot({path:`${process.env.BOSS_SETUP_CAPTURE}/${browserName}-${name}-setup.png`,scale:'css'});
+  }
+  await page.locator('#deploy-hunt').click();
   await expect(page.locator('.boss-hud')).toHaveCount(1);
   const roster=await page.locator('.scoreboard .portrait-button').evaluateAll(els=>els.map(e=>({size:e.getBoundingClientRect().width,boss:!!e.closest('.boss-hud')})));
   expect(roster.find(r=>r.boss)!.size).toBeGreaterThan(roster.find(r=>!r.boss)!.size);
@@ -78,8 +89,56 @@ for(const [name,width,height,touch] of screens)test.describe(name,()=>{
  });
 });
 
+test('the hunt setup saves independent choices and lets a hotseat BOSS fire on its own turn',async({page})=>{
+ await boot(page,false);
+ await page.locator('#boss-hunt').click();
+ const setup=page.locator('dialog.hunt-setup-dialog'),boss=setup.locator('.hunt-seat-boss');
+ const before=await boss.getAttribute('data-hunt-crew');
+ await setup.getByRole('button',{name:'换一位 BOSS'}).click();
+ const crew=await boss.getAttribute('data-hunt-crew');
+ expect(crew).not.toBe(before);
+ const bossControl=boss.getByRole('combobox');
+ await bossControl.click();
+ await page.getByRole('option',{name:'人类',exact:true}).click();
+ await expect(bossControl).toBeFocused();
+ await expect(bossControl).toHaveText('人类');
+ await expect(boss.locator('.hunt-seat-fixed')).toHaveText('—');
+ for(const name of ['大猪头','阿狸','小黄鱼']){
+  const difficulty=setup.getByRole('combobox',{name:`${name}的 AI 难度`,exact:true});
+  if(await difficulty.count()){
+   await difficulty.click();
+   await page.getByRole('option',{name:'精英',exact:true}).click();
+   await expect(difficulty).toHaveText('精英');
+  }
+ }
+ await setup.getByRole('combobox',{name:'回合限时'}).click();
+ await page.getByRole('option',{name:'60 秒',exact:true}).click();
+ await page.locator('#deploy-hunt').click();
+ const state=await page.evaluate(()=>{
+  const {game,renderer,updateUI}=(window as any).__qa;
+  renderer.finishTour();game.update=()=>{};
+  const boss=game.tanks.find((t:any)=>t.boss);
+  while(game.active!==boss)game.nextTurn();
+  game.phase='aiming';game.turn=49;updateUI();
+  return {crew:boss.crew,humans:game.tanks.filter((t:any)=>t.controller==='human').map((t:any)=>t.crew),difficulties:game.tanks.filter((t:any)=>t.controller==='ai').map((t:any)=>t.difficulty),timer:game.config.timer};
+ });
+ expect(state).toEqual({crew,humans:['mimi',crew],difficulties:['hard','hard'],timer:60});
+ await expect(page.locator('#round-text')).not.toHaveText('决胜时刻');
+ await page.evaluate(()=>{const {game,updateUI}=(window as any).__qa;game.turn=50;updateUI();});
+ await expect(page.locator('#round-text')).toHaveText('决胜时刻');
+ await expect(page.locator('.boss-hud .player-role')).toHaveText(/人类 BOSS/);
+ await expect(page.locator('#fire-button')).toBeEnabled();
+ await page.locator('#fire-button').press('Enter');
+ await expect.poll(()=>page.evaluate(()=>{const {game}=(window as any).__qa;return game.projectiles.some((p:any)=>game.tanks[p.owner].boss);})).toBe(true);
+ await page.locator('#exit-match').click();await page.getByRole('button',{name:'返回主界面',exact:true}).click();
+ await page.locator('#boss-hunt').click();
+ await expect(setup.locator('.hunt-seat-boss')).toHaveAttribute('data-hunt-crew',crew!);
+ await expect(setup.locator('.hunt-seat-boss').getByRole('combobox')).toHaveText('人类');
+ await expect(setup.getByRole('combobox',{name:'回合限时'})).toHaveText('60 秒');
+});
+
 test('a whole miss shows a BOSS taunt and an off-centre hit replaces it with tears',async({page,browserName})=>{
- await boot(page,false);await page.locator('#boss-hunt').click();
+ await boot(page,false);await startBossHunt(page);
  const result=await page.evaluate(()=>{
   const {game:g,renderer:r}=(window as any).__qa,boss=g.tanks.find((t:any)=>t.boss);
   r.finishTour();const update=g.update.bind(g);g.update=()=>{};g.fog=false;g.land.protectedMask.set(g.land.mask);
@@ -103,7 +162,7 @@ test('a whole miss shows a BOSS taunt and an off-centre hit replaces it with tea
 });
 
 test('off-screen expressions paint once per reacting crew and disappear on screen or in hostile fog',async({page,browserName})=>{
- await boot(page,false);await page.locator('#boss-hunt').click();
+ await boot(page,false);await startBossHunt(page);
  const readings=await page.evaluate(()=>{
   const q=(window as any).__qa,g=q.game,r=q.renderer,c=r.ctx;
   r.finishTour();g.update=()=>{};g.shake=0;g.fog=false;

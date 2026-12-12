@@ -21,6 +21,7 @@ import './web-select.css';
 import './daily-theme.css';
 import './lan.css';
 import './home.css';
+import './boss-hunt-setup.css';
 import {homeMarkup,updateHome,paintHomeArt} from './home';
 import {LanClient,lanServed,hostKey,guestCode,resumeGuest,resumeHosting} from './lan-client';
 import {renderLanSetup,copyInvite} from './lan-setup';
@@ -57,7 +58,8 @@ import {weaponHint} from './weapon-hints';
 import {installControlHints} from './control-hints';
 import {paintMapOverview} from './map-preview';
 import {freshMatchSeed} from './match-seed';
-import {bossHuntSlots} from './boss-hunt';
+import {BOSS_HUNT_SETUP_KEY,bossHuntSetup,bossHuntSlots,type BossHuntSetup} from './boss-hunt';
+import {mountBossHuntSetup} from './boss-hunt-setup';
 import {soloBrawlSlots} from './solo-brawl';
 import {updateWindGauge} from './wind-gauge';
 import {DEFAULT_TURN_TIMER,storedTurnTimer,TIMER_PREFERENCE_VERSION} from './turn-timer';
@@ -83,6 +85,7 @@ if(config.slots.filter(s=>s.enabled).length<2||new Set(config.slots.filter(s=>s.
 config.competition=newCompetition();
 let game=new Game(config,APP_VERSION);config={...game.config};
 let standardSetup:Config|null=null;
+let huntSetup:BossHuntSetup|null=null;
 let recorder:ReplayRecorder|null=null,playback:ReplayPlayer|null=null;
 let impactProfiler:ImpactProfiler|null=null;
 let replayReturn:{game:Game;config:Config;recorder:ReplayRecorder|null;statsRecorded:boolean;immersive:boolean}|null=null;
@@ -320,7 +323,7 @@ function updateUI() {
   $('#difficulty-label').textContent=`${game.tanks.length} 名炮手 · ${new Set(game.tanks.map(t=>t.team)).size} 面队旗`;
   const hudSignature=game.tanks.map(t=>`${t.id}:${t.crew}:${t.boss??false}:${t.vehicleId}:${t.controller}:${t.difficulty}:${t.team}:${displayMedal(t)}:${displayTitle(t)}`).join('|');
   if(hudSignature!==lastHud){
-    $('.scoreboard').innerHTML=game.tanks.map(tank=>`<div class="player-hud team-${tank.team}${tank.boss?' boss-hud':''}" data-hud="${tank.id}" data-slot-id="${tank.slot}" style="--flag-ink:${teamFlag(tank.team).color};--flag-paper:${teamFlag(tank.team).paper}"><span class="avatar"><button class="portrait-button" data-portrait="${tank.id}" aria-label="定位${tank.name}；长按查看大头像">${crewAvatar(tank.crew,import.meta.env.BASE_URL)}</button>${medalSvg(displayMedal(tank))}</span><div class="player-info"><div class="player-name">${flagIcon(tank.team)}<span class="player-name-text">${nameMarkup(tank.name,tank.team)}${titleMarkup(displayTitle(tank))}</span><span class="player-role" id="role-${tank.id}">${tank.boss?`${icon('boss-hunt')} BOSS`:tank.controller==='human'?'人类':DIFFICULTIES.find(d=>d.id===tank.difficulty)!.name+' AI'}</span></div><div class="health-line"><div class="health-track"><span id="hp-bar-${tank.id}"></span></div><span class="hp-value" id="hp-${tank.id}"></span></div><div class="status-line" id="status-${tank.id}"></div></div><span class="hud-vehicle" title="${tank.vehicleId?vehicleById(tank.vehicleId).name:''}">${tank.vehicleId?vehicleIcon(vehicleById(tank.vehicleId)):''}</span></div>`).join('');lastHud=hudSignature;
+    $('.scoreboard').innerHTML=game.tanks.map(tank=>`<div class="player-hud team-${tank.team}${tank.boss?' boss-hud':''}" data-hud="${tank.id}" data-slot-id="${tank.slot}" style="--flag-ink:${teamFlag(tank.team).color};--flag-paper:${teamFlag(tank.team).paper}"><span class="avatar"><button class="portrait-button" data-portrait="${tank.id}" aria-label="定位${tank.name}；长按查看大头像">${crewAvatar(tank.crew,import.meta.env.BASE_URL)}</button>${medalSvg(displayMedal(tank))}</span><div class="player-info"><div class="player-name">${flagIcon(tank.team)}<span class="player-name-text">${nameMarkup(tank.name,tank.team)}${titleMarkup(displayTitle(tank))}</span><span class="player-role" id="role-${tank.id}">${tank.boss?`${icon('boss-hunt')} ${tank.controller==='human'?'人类 BOSS':'BOSS'}`:tank.controller==='human'?'人类':DIFFICULTIES.find(d=>d.id===tank.difficulty)!.name+' AI'}</span></div><div class="health-line"><div class="health-track"><span id="hp-bar-${tank.id}"></span></div><span class="hp-value" id="hp-${tank.id}"></span></div><div class="status-line" id="status-${tank.id}"></div></div><span class="hud-vehicle" title="${tank.vehicleId?vehicleById(tank.vehicleId).name:''}">${tank.vehicleId?vehicleIcon(vehicleById(tank.vehicleId)):''}</span></div>`).join('');lastHud=hudSignature;
   }
   game.tanks.forEach((tank,i)=>{
     $(`#hp-${i}`).innerHTML=`${tank.hp} <small>/ ${tank.maxHP}</small>`;
@@ -357,7 +360,7 @@ function updateUI() {
     else if(game.phase==='aiming'&&!human&&game.active.controller==='human')$('#turn-text').innerHTML=colorNames(`${game.active.name}正在瞄准…`);
   }
   $('#turn-indicator').style.setProperty('--flag-ink',teamFlag(game.active.team).color);$('#turn-indicator').style.setProperty('--flag-paper',teamFlag(game.active.team).paper);
-  $('#round-text').textContent=game.turn>=40?'决胜时刻':`第 ${String(game.round).padStart(2,'0')} 轮`;
+  $('#round-text').textContent=game.isDecisiveTime?'决胜时刻':`第 ${String(game.round).padStart(2,'0')} 轮`;
   $('#timer span').textContent=String(Math.ceil(Math.max(0,game.clock))).padStart(2,'0');$('#timer').classList.toggle('urgent',game.clock<10);
   const relativeLabel=angleLabel(t.angle);
   $('#angle-value').textContent=relativeLabel;$('#relative-angle').textContent=`${relativeLabel}°`;$('#absolute-angle').textContent=`${angleLabel(game.aim(t).absolute)}°`;$('#angle-limits').textContent=`车身 ${t.minAngle}–${t.maxAngle}° · 水平 ${Math.round(game.aim(t,t.minAngle).absolute)}–${Math.round(game.aim(t,t.maxAngle).absolute)}°`;
@@ -410,7 +413,7 @@ function updateOverlay() {
   if(playback){el.classList.add('hidden');el.innerHTML='';return;}
   if(game.introLocked){el.classList.add('hidden');el.innerHTML='';return;}
   if(game.paused&&!$<HTMLDialogElement>('#dialog').open) {
-    el.classList.remove('hidden');el.innerHTML=`<div class="overlay-card"><span class="overlay-symbol">${icon('pause')}</span><div class="eyebrow">先歇一会儿</div><h2>风也在等你。</h2><p>战场已暂停，随时回来继续。</p><button class="button button-dark" data-action="resume">继续对局 ${icon('play')}</button><button class="text-button" data-dialog="settings">声音设置</button><button class="text-button" data-dialog="setup">重新部署</button></div>`;
+    el.classList.remove('hidden');el.innerHTML=`<div class="overlay-card"><span class="overlay-symbol">${icon('pause')}</span><div class="eyebrow">先歇一会儿</div><h2>风也在等你。</h2><p>战场已暂停，随时回来继续。</p><button class="button button-dark" data-action="resume">继续对局 ${icon('play')}</button><button class="text-button" data-dialog="settings">声音设置</button><button class="text-button" data-dialog="${game.config.ruleset==='boss-hunt'?'hunt-setup':'setup'}">重新部署</button></div>`;
   } else if(game.phase==='ended') {
     recordStats();
     if(game.resultAge<3){el.classList.add('hidden');el.innerHTML='';return;}
@@ -461,7 +464,7 @@ function newMatch(next:Config,start=true,allowForfeit=true) {
   const seed=freshMatchSeed(Date.now(),playedSeeds),competition=newCompetition();
   if(start&&next.ruleset==='boss-hunt'){
     standardSetup??=config;
-    next={...standardSetup,ruleset:'boss-hunt',map:'factory',mapChoice:'factory',slots:bossHuntSlots(seed)};
+    next={...standardSetup,ruleset:'boss-hunt',map:'factory',mapChoice:'factory',slots:bossHuntSlots(seed,huntSetup??undefined),timer:huntSetup?.timer??standardSetup.timer};
   }else if(start&&next.ruleset==='solo-brawl'){
     standardSetup??=config;
     next={...next,slots:soloBrawlSlots(standardSetup.slots,rankIndex(competition.points.mimi??0),seed)};
@@ -563,13 +566,15 @@ function returnHome(){
 function profileClick(event:Event){const equip=(event.target as HTMLElement).closest<HTMLElement>('[data-equip-achievement]');if(equip){const crew=equip.dataset.profileCrew as keyof typeof CREW;if(!CREW[crew])return;const id=equip.dataset.equipAchievement!;try{progression=equipAchievement(progression,crew,progression.profiles[crew].equippedAchievement===id?null:id);try{localStorage.setItem(PROGRESSION_KEY,JSON.stringify(progression));progressionUnsaved=false;}catch{progressionUnsaved=true;toast('本机存储不可用，称号仅在本次打开期间保留。');}$('#dialog-content').innerHTML=progressionMarkup(progression,crew,import.meta.env.BASE_URL);lastHud='';renderer.invalidate();updateUI();}catch(error){toast((error as Error).message);}return;}const button=(event.target as HTMLElement).closest<HTMLElement>('[data-profile]');if(!button)return;const crew=button.dataset.profile as keyof typeof CREW;if(!CREW[crew])return;$('#dialog-content').innerHTML=progressionMarkup(progression,crew,import.meta.env.BASE_URL);}
 function showDialog(type:string) {
   clearSkipHold();
-  if(networkBattle&&(type==='setup'||type==='replays')){toast('请先离开对局，再返回演习场。');return;}
-  if(playback&&type==='setup'){toast('请先退出录像，再调整对局。');return;}
+  const matchSetup=type==='setup'||type==='hunt-setup';
+  if(networkBattle&&(matchSetup||type==='replays')){toast('请先离开对局，再返回演习场。');return;}
+  if(playback&&matchSetup){toast('请先退出录像，再调整对局。');return;}
   if(renderer.touring)renderer.finishTour();
   const dialog=$<HTMLDialogElement>('#dialog');
   if(!dialog.open) {cancelCharge();dialogPaused=game.paused;if(!networkBattle)game.paused=true;keys.clear();keyboardMove.reset();}
   dialogKeepsMusic=!(playback?.paused??dialogPaused);if(!networkBattle)audio.pause(true,dialogKeepsMusic);
-  dialog.classList.toggle('setup-dialog',type==='setup');dialog.classList.toggle('projectile-dialog',type==='projectiles'||type==='vehicles');const content=$('#dialog-content'),closeButton=$('#close-dialog');if(content.contains(closeButton))content.before(closeButton);content.removeEventListener('click',profileClick);
+  dialog.classList.toggle('setup-dialog',matchSetup);dialog.classList.toggle('hunt-setup-dialog',type==='hunt-setup');dialog.classList.toggle('projectile-dialog',type==='projectiles'||type==='vehicles');const content=$('#dialog-content'),closeButton=$('#close-dialog');if(content.contains(closeButton))content.before(closeButton);content.removeEventListener('click',profileClick);
+  if(type==='hunt-setup')dialog.setAttribute('aria-labelledby','hunt-setup-heading');else dialog.removeAttribute('aria-labelledby');
   dialog.classList.toggle('settings-dialog',type==='settings');
   if(type.startsWith('portrait:')) {
     const id=Number(type.split(':')[1]),crew=game.tanks[id].crew,name=game.tanks[id].name,team=game.tanks[id].team;
@@ -583,6 +588,15 @@ function showDialog(type:string) {
     });
   } else if(type==='replays') {
     renderReplayList(content);
+  } else if(type==='hunt-setup') {
+    audio.setSelectionMusic(true);
+    const setup=bossHuntSetup(huntSetup??safeRead(BOSS_HUNT_SETUP_KEY),Date.now(),(standardSetup??config).timer);
+    mountBossHuntSetup(content,setup,newCompetition(),import.meta.env.BASE_URL,next=>{
+      huntSetup=next;save(BOSS_HUNT_SETUP_KEY,next);
+      closeDialog();newMatch({...config,ruleset:'boss-hunt'});
+    });
+    $('.hunt-setup-header').append(closeButton);
+    paintMapChoices();
   } else if(type==='setup') {
     audio.setSelectionMusic(true);
     const setup=standardSetup??config;
@@ -662,7 +676,7 @@ function showDialog(type:string) {
       persistSettings();
     });
   }
-  if(!dialog.open) dialog.showModal();paintProjectilePreviews(dialog);
+  if(!dialog.open) dialog.showModal();if(type==='hunt-setup')$('#hunt-setup-heading').focus({preventScroll:true});paintProjectilePreviews(dialog);
   if(type==='log'||type==='settings'){
     const controls=content.querySelector('.snapshot-controls')??content.querySelector('.dialog-primary');
     const button=document.createElement('button');button.type='button';button.className='snapshot-copy';button.textContent='保存本局录像';button.dataset.action='save-replay';button.disabled=(!networkBattle&&!recorder)||!!playback;
@@ -767,7 +781,7 @@ document.addEventListener('click',e=>{
   }
 });
 $('#quick-start').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch(config);});
-$('#boss-hunt').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch({...config,ruleset:'boss-hunt'});});
+$('#boss-hunt').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)showDialog('hunt-setup');});
 $('#solo-brawl').addEventListener('click',()=>{if(game.phase==='lobby'&&!networkBattle&&!playback)newMatch({...config,ruleset:'solo-brawl'});});
 $('#start-button').addEventListener('click',()=>showDialog('setup'));
 $('#new-game').addEventListener('click',()=>showDialog('setup'));
