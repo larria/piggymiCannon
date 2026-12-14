@@ -1,4 +1,4 @@
-// Full user-provided PNGs. Hashes are checked against public files by tests.
+// Game portraits. Hashes are checked against public files by tests.
 export const PORTRAIT_ASSETS={
   "mimi": {
     "file": "portraits/mimi.png",
@@ -18,11 +18,11 @@ export const PORTRAIT_ASSETS={
   },
   "fox": {
     "file": "portraits/fox.png",
-    "bytes": 402295,
+    "bytes": 473124,
     "width": 512,
     "height": 512,
-    "sha256": "b6f58f035db39b90517ea41b5362daf7479350910bbab50e1b543420f7a3ebcb",
-    "revision": "0968ab6c6fc545d589fa0c09ab00b421"
+    "sha256": "59aeb7996cfe0729bc1bdacf49244de429facb50230694c02d5dba1b9613b4dc",
+    "revision": "c16fc99fe235602f21a57a4c0973041a"
   },
   "fish": {
     "file": "portraits/fish.png",

@@ -10,8 +10,18 @@ import {originalWeapon} from '../src/original-ballistics';
 import {ReplayPlayer,ReplayRecorder,exportReplay,parseReplayFile} from '../src/replay';
 import {edgeReactionSlots,type EdgeReaction} from '../src/edge-reactions';
 
-const version='6.1.3';
+const version='6.1.4';
 const game=(seed=41,gameVersion=version)=>new Game({ruleset:'boss-hunt',slots:bossHuntSlots(seed),map:'sky',mapChoice:'random',seed},gameVersion);
+const bossItems=['double','double','boost','boost'];
+function liveHunt(humans:string[],gameVersion=version){
+ const seed=41,slots=bossHuntSlots(seed).map(s=>({...s,vehicle:'cannon' as const,controller:humans.includes(s.team===BOSS_TEAM?'boss':s.crew)?'human' as const:'ai' as const}));
+ const g=new Game({ruleset:'boss-hunt',slots,seed,fog:false,fireLine:false},gameVersion);
+ g.land.mask.fill(0);g.land.protectedMask.fill(0);
+ for(let x=0;x<=g.worldWidth;x++)g.land.column(x,700,g.worldHeight,true);
+ g.land.rebuild();g.start();g.wind=0;
+ g.tanks.forEach((t,i)=>Object.assign(t,{x:550+i*130,y:682,fallVelocity:0}));
+ return g;
+}
 
 test('boss hunt always draws a 3v1 roster, with all four difficulties for partners and a five percent Mimi Dragon draw',()=>{
  const crews=new Set<string>(),levels=new Set<string>(),vehicles=new Set<string>();let dragons=0;
@@ -63,8 +73,8 @@ test('boss health, 150% collision box and shell contact, and enlarged damage are
  assert.deepEqual(impacts.slice(-2).map(e=>e.data.round),[round,Math.round(round*BOSS_CRATER)]);
 });
 
-test('BOSS starts with no items, cannot use items or take supplies, and leaves them for a hunter',()=>{
- const g=game(),boss=g.tanks.find(t=>t.boss)!,mimi=g.tanks[0];
+test('a 6.1.3 BOSS keeps the original empty backpack and cannot use or collect items',()=>{
+ const g=game(41,'6.1.3'),boss=g.tanks.find(t=>t.boss)!,mimi=g.tanks[0];
  assert.deepEqual(g.backpack(boss),[null,null,null,null]);
  assert.ok(Object.values(boss.items).every(n=>n===0));
  assert.deepEqual(g.backpack(mimi),[...TURN_ITEMS]);
@@ -77,6 +87,64 @@ test('BOSS starts with no items, cannot use items or take supplies, and leaves t
  mimi.items.boost=0;
  (g as any).collectCrates();assert.equal(g.crates.length,0);
  assert.equal(mimi.items.boost,1);
+});
+
+test('a human BOSS can fire its four initial items but cannot refill an empty slot or collect a homing round',()=>{
+ const g=liveHunt(['boss']),boss=g.tanks.find(t=>t.boss)!;
+ while(g.active!==boss)g.nextTurn();
+ assert.deepEqual(g.backpack(boss),bossItems);
+ assert.deepEqual([boss.items.double,boss.items.boost,boss.items.repair,boss.items.teleport],[2,2,0,0]);
+ assert.equal(g.useItem('repair'),false);
+ assert.ok(g.useItem('double',false,0));assert.equal(boss.items.double,2);
+ assert.equal(g.useItem('boost',false,2),false);
+ assert.ok(g.useItem('double',false,0));assert.equal(boss.doubleShot,false);
+ assert.ok(g.useItem('double',false,1));assert.ok(g.fire());
+ assert.equal(g.projectiles.length,2);
+ assert.deepEqual(g.backpack(boss),['double',null,'boost','boost']);
+ g.crates=[{x:boss.x,y:boss.y,type:'boost',falling:false,vy:0},{x:boss.x,y:boss.y,type:'homing',falling:false,vy:0}];
+ (g as any).collectCrates();
+ assert.equal(g.crates.length,2);assert.equal(boss.ammo.homing,0);assert.equal(boss.items.boost,2);
+});
+
+test('AI BOSS automatically uses a shot item, waits for its cue, and replays the same firing and consumption',()=>{
+ const g=liveHunt([]),boss=g.tanks.find(t=>t.boss)!;
+ while(g.active!==boss)g.nextTurn();
+ const tape=new ReplayRecorder(g),dt=1/60;
+ for(let i=0;i<360&&!boss.shots;i++)g.update(dt);
+ const events=g.battleSnapshot().events;
+ const armed=events.find(e=>e.type==='item-arm'&&e.data.armed),fired=events.find(e=>e.type==='fire-action'&&e.data.owner===boss.id);
+ assert.ok(armed&&fired,'expected the BOSS to use its loadout and fire');
+ assert.ok(fired.time-armed.time>=.6-1e-9);
+ assert.equal(boss.items.double+boss.items.boost,3);
+ assert.ok(events.some(e=>e.type==='item-use'&&e.data.item===armed.data.item));
+ const player=new ReplayPlayer(parseReplayFile(exportReplay(tape.export()),version));
+ player.advance(10);assert.equal(player.verified,true);
+ assert.deepEqual(player.game.backpack(player.game.tanks[boss.id]),g.backpack(boss));
+ tape.detach();
+});
+
+test('hunt supply requires a living human hunter and never schedules a drop for the BOSS',()=>{
+ for(const humans of [[],['boss']]){
+  const g=liveHunt(humans);
+  for(let i=0;i<30;i++)g.nextTurn();
+  assert.equal(g.pendingSupply,null);assert.equal(g.crates.length,0);
+  assert.ok(!g.battleSnapshot().events.some(e=>e.type==='supply-queued'||e.type==='supply-selection'));
+ }
+ const g=liveHunt(['boss','dad','fish']),eligible=g.tanks.filter(t=>!t.boss&&t.controller==='human').map(t=>t.id);
+ for(let i=0;i<12&&!g.crates.length;i++)g.nextTurn();
+ assert.ok(eligible.length>0);assert.equal(g.crates.length,1);
+ assert.ok(eligible.includes(g.crates[0].recipient!));assert.equal(g.crates[0].recipient,g.active.id);
+ assert.deepEqual(g.battleSnapshot().events.find(e=>e.type==='supply-queued')?.data.candidates,eligible);
+
+ const g2=liveHunt(['boss','mimi']);
+ g2.pendingSupply={target:0,candidates:[0],queuedAction:2};g2.tanks[0].hp=0;
+ for(let i=0;i<15;i++)g2.nextTurn();
+ assert.equal(g2.pendingSupply,null);assert.equal(g2.crates.length,0);
+ assert.ok(g2.battleSnapshot().events.some(e=>e.type==='supply-cancel'));
+
+ const legacy=liveHunt(['boss'],'6.1.3');
+ for(let i=0;i<12&&!legacy.crates.length;i++)legacy.nextTurn();
+ assert.equal(legacy.tanks[0].controller,'ai');assert.equal(legacy.crates[0]?.recipient,0);
 });
 
 test('only a completely missed attack makes BOSS taunt; splash and body contacts cry',()=>{
@@ -123,7 +191,7 @@ test('a small fall caused by enemy excavation cries while falling and for one se
  assert.equal(clock.cryAge(boss.id,2.01),null);
 });
 
-for(const replayVersion of ['6.1.1','6.1.2',version])test(`a Boss hunt replay recorded on ${replayVersion} preserves the roster and its balance`,()=>{
+for(const replayVersion of ['6.1.1','6.1.2','6.1.3',version])test(`a Boss hunt replay recorded on ${replayVersion} preserves the roster and its balance`,()=>{
  const g=game(22,replayVersion);g.start();
  const recorder=new ReplayRecorder(g);
  assert.ok(g.fire());for(let i=0;i<145;i++)g.update(1/60);
@@ -151,7 +219,7 @@ test('configurable hunt preserves the selected human and AI roles with fixed 3v1
  g.start();
  const boss=g.tanks.find(t=>t.boss)!;
  assert.equal(boss.controller,'human');assert.equal(g.clock,60);
- assert.deepEqual(g.backpack(boss),[null,null,null,null]);
+ assert.deepEqual(g.backpack(boss),bossItems);
  assert.equal(g.progress?.competitors.find(c=>c.id===boss.id)?.controller,'human');
  while(g.active!==boss)g.nextTurn();
  assert.equal(g.humanTurn,true);

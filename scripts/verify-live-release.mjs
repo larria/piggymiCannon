@@ -127,7 +127,8 @@ try{
   const shot=await page.evaluate(()=>JSON.parse(window.__releaseSnapshot.match(/```json\n([\s\S]*?)\n```/)[1]));
   offlineBossHuntVerified=shot.current.config.ruleset==='boss-hunt'&&shot.current.config.map==='factory'&&shot.current.tanks.filter(t=>t.team===shot.current.tanks[0].team).length===3;
   const boss=shot.current.tanks.find(t=>t.boss);
-  check(boss?.bodyScale===1.5&&boss.difficulty==='expert'&&boss.itemSlots?.length===4&&boss.itemSlots.every(x=>x===null),'离线围猎 BOSS 体积、难度或道具异常');
+  const hasLoadout=parts[0]>6||parts[0]===6&&(parts[1]>1||parts[1]===1&&parts[2]>=4);
+  check(boss?.bodyScale===1.5&&boss.difficulty==='expert'&&boss.itemSlots?.join(',')===(hasLoadout?'double,double,boost,boost':',,,'),'离线围猎 BOSS 体积、难度或道具异常');
   check(offlineBossHuntVerified,'离线围猎阵容或地图异常');
   if(version==='6.1.2'){
    const rules=shot.initial.rules?.bossHunt;

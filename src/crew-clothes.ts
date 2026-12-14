@@ -1,15 +1,16 @@
 import type {CrewId} from './crew';
 import {ink,oval} from './crew-ink';
+import {paintGrandmaCollar} from './grandma-art';
 
-export const crewOutfit={
+const crewOutfit={
  mimi:{light:'#a2a56b',main:'#777e4e',shade:'#49543b',hem:'#494738',collar:'#d8c098',accent:'#c47a55'},
  dad:{light:'#a69878',main:'#847454',shade:'#645943',hem:'#564b3c',collar:'#ead7a8',accent:'#6f865a'},
- fox:{light:'#ae6a56',main:'#905141',shade:'#6e3f39',hem:'#653d37',collar:'#e3c799',accent:'#d99e5d'},
  fish:{light:'#90b7a4',main:'#659c92',shade:'#46736c',hem:'#396963',collar:'#d2edcd',accent:'#e6b75b'},
-} satisfies Record<CrewId,{light:string;main:string;shade:string;hem:string;collar:string;accent:string}>;
+} satisfies Record<Exclude<CrewId,'fox'>,{light:string;main:string;shade:string;hem:string;collar:string;accent:string}>;
 
 /** Low shoulders and folded lapels in the hatch, behind the moving head. */
 export function paintHatchClothes(c:CanvasRenderingContext2D,id:CrewId){
+ if(id==='fox'){paintGrandmaCollar(c);return;}
  const o=crewOutfit[id],wide=id==='dad'?1.16:1;
  c.save();c.scale(wide,1);
  ink(c,'M-19 20Q-18 15-10 14L-5 12H7l6 2q6 1 8 6l1 7q-10 3-22 3t-21-3Z',o.main,o.hem,1.35);

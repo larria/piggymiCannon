@@ -1,4 +1,4 @@
-import {DIFFICULTIES,type Difficulty} from './catalog';
+import {DIFFICULTIES,type Difficulty,type ItemId} from './catalog';
 import {CREW_ORDER,defaultSlots,type CrewId,type Slot} from './crew';
 import {makeRng} from './rng';
 import {resolveVehicle} from './vehicles';
@@ -12,6 +12,8 @@ export const BOSS_DAMAGE=1.20;
 export const BOSS_CRATER=1.05;
 export const modernBossHunt=(version:string)=>!/^v?\d+\.\d+\.\d+$/.test(version)||compareVersions(version,'6.1.2')>=0;
 export const configurableBossHunt=(version:string)=>!/^v?\d+\.\d+\.\d+$/.test(version)||compareVersions(version,'6.1.3')>=0;
+export const bossHuntLoadout=(version:string)=>!/^v?\d+\.\d+\.\d+$/.test(version)||compareVersions(version,'6.1.4')>=0;
+export const BOSS_STARTING_ITEMS=['double','double','boost','boost'] as const satisfies readonly ItemId[];
 export const BOSS_HUNT_DECIDER_ACTIONS=50;
 export const bossBalance=(version:string)=>modernBossHunt(version)
  ?{health:configurableBossHunt(version)?BOSS_HP:3,damage:BOSS_DAMAGE,crater:BOSS_CRATER}:originalBossBalance;

@@ -56,3 +56,8 @@ dialog.hunt-setup-dialog.setup-dialog{width:min(650px,calc(100vw - 24px));max-wi
  .hunt-setup-footer{margin-top:8px}
  .hunt-setup-footer>.button{min-height:38px}
 }
+@media(max-height:360px) and (orientation:landscape){
+ .hunt-setup-field canvas{height:34px}
+ .hunt-setup-field-name{margin:4px 0}
+ .hunt-setup-field p{margin-top:4px}
+}

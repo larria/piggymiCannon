@@ -371,7 +371,12 @@ export class Renderer {
   }
   private visibleAt(x:number) {return this.game.introLocked||!this.game.fog||Math.abs(x-this.game.tanks[this.game.viewer].x)<230;}
   private tankLabelScale(t:Tank){return this.game.layoutScale*(t.boss?1.28:1);}
-  private tankLabelLift(t:Tank){return tankBadgeLift(this.game.gameVersion)+((t.bodyScale??1)-1)*92*tankArtScale(this.game.gameVersion);}
+  private tankLabelLift(t:Tank){
+    const scale=t.bodyScale??1;
+    // Keep the taller curl clear of the health bar, including small jumps while cheering.
+    const curlClearance=t.crew==='fox'?((t.vehicleId==='sea'?16:10)*scale):0;
+    return tankBadgeLift(this.game.gameVersion)+((scale-1)*92+curlClearance)*tankArtScale(this.game.gameVersion);
+  }
   private tank(t:Tank) {
     const ctx=this.ctx,g=this.game,artScale=tankArtScale(g.gameVersion)*(t.bodyScale??1),badgeLift=this.tankLabelLift(t),labelScale=this.tankLabelScale(t);
     if(t.hp<=0) {

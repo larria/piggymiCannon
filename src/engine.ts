@@ -50,7 +50,7 @@ import {significantCrewFall} from './crew-animation';
 import {launchSpeed,minimumPower,MIN_POWER} from './ballistics';
 import {modernSupplyTiming,SUPPLY_APPROACH_SECONDS,SUPPLY_LANDING_SECONDS,type SupplyObservation} from './supply-camera';
 import {makeRng} from './rng';
-import {BOSS_TEAM,BOSS_SCALE,BOSS_SHELL_REACH,BOSS_SHELL_PERIMETER,BOSS_HUNT_DECIDER_ACTIONS,bossBalance,modernBossHunt,configurableBossHunt} from './boss-hunt';
+import {BOSS_TEAM,BOSS_SCALE,BOSS_SHELL_REACH,BOSS_SHELL_PERIMETER,BOSS_HUNT_DECIDER_ACTIONS,BOSS_STARTING_ITEMS,bossBalance,modernBossHunt,configurableBossHunt,bossHuntLoadout} from './boss-hunt';
 import {SOLO_BRAWL_ITEMS,supplyType} from './solo-brawl';
 export {makeRng} from './rng';
 export {WORLD_W,WORLD_H,BOTTOM_Y};
@@ -115,6 +115,7 @@ export class Game {
   private readonly bossBalance;
   private readonly trackBossAttacks:boolean;
   private readonly customHunt:boolean;
+  private readonly huntLoadout:boolean;
   private noteBossHit(t:Tank,owner:number,cry=false){
     const attacker=this.tanks[owner];
     if(!this.trackBossAttacks||!t.boss||!attacker||attacker.team===t.team)return;
@@ -212,6 +213,7 @@ export class Game {
     this.bossBalance=bossBalance(gameVersion);
     this.trackBossAttacks=this.config.ruleset==='boss-hunt'&&modernBossHunt(gameVersion);
     this.customHunt=this.config.ruleset==='boss-hunt'&&configurableBossHunt(gameVersion);
+    this.huntLoadout=this.config.ruleset==='boss-hunt'&&bossHuntLoadout(gameVersion);
     if(modernAssistance(gameVersion)){this.config.powerAssist=!!this.config.powerAssist;this.config.tankBlocking=!!this.config.tankBlocking;}
     if(this.config.slots.length!==4||slotProblem(this.config.slots))throw new Error(slotProblem(this.config.slots)??'需要四个固定槽位');
     this.trace=new BattleTrace(this.config.seed);this.rng=this.diagnosticRng(makeRng(this.config.seed));
@@ -437,7 +439,7 @@ export class Game {
   private createTank(id:number,x:number,seat:Slot,slot:number):Tank {
     const boss=this.config.ruleset==='boss-hunt'&&seat.team===BOSS_TEAM;
     const choice=boss?(seat.vehicle&&seat.vehicle!=='dragon'?seat.vehicle:'random'):seat.vehicle;
-    const startingItems:readonly ItemId[]=boss?[]:this.config.ruleset==='solo-brawl'?SOLO_BRAWL_ITEMS:TURN_ITEMS;
+    const startingItems:readonly ItemId[]=boss?(this.huntLoadout?BOSS_STARTING_ITEMS:[]):this.config.ruleset==='solo-brawl'?SOLO_BRAWL_ITEMS:TURN_ITEMS;
     const vehicleId=choice?resolveVehicle(choice,this.rng,!boss&&!(precisionPolish(this.gameVersion)&&seat.controller==='ai')):null,v=vehicleId?vehicleById(vehicleId):null;
     const ammo=Object.fromEntries(ALL_WEAPONS.map(w=>[w.id,v?0:w.ammo])) as Record<WeaponId,number>;
     if(v) {ammo[v.normal]=Infinity;ammo[v.special]=Infinity;}
@@ -445,7 +447,7 @@ export class Game {
     return {id,slot,...(boss?{boss:true as const,bodyScale:BOSS_SCALE}:{}),crew:seat.crew,team:seat.team,controller:seat.controller,difficulty:seat.difficulty,name:CREW[seat.crew].name,x,y:this.ground(x)-18,hp:maxHP,shield:0,fuel:100,angle:startingAngle(v?.minAngle??5,v?.maxAngle??175,matchPolish(this.gameVersion)),power:matchPolish(this.gameVersion)&&seat.controller==='human'?this.minimumShotPower:68,direction:id===0?1:-1,
       ammo,...(matchPolish(this.gameVersion)?{powerMarker:null,battleStats:emptyCombat()}:{}),
       items:Object.fromEntries(ITEMS.map(i=>[i.id,startingItems.filter(item=>item===i.id).length])) as Record<ItemId,number>,
-      ...(modernBackpack(this.gameVersion)?{itemSlots:boss?Array<null>(BACKPACK_SIZE).fill(null):[...startingItems],parachute:null}:{}),
+      ...(modernBackpack(this.gameVersion)?{itemSlots:Array.from({length:BACKPACK_SIZE},(_,i)=>startingItems[i]??null),parachute:null}:{}),
       frozen:0,boost:false,itemUsed:false,fallVelocity:0,fallStart:0,shots:0,damage:0,tactics:2,turnsTaken:0,
       itemReadyTurn:Object.fromEntries(ITEMS.map(i=>[i.id,0])) as Record<ItemId,number>,doubleShot:false,reaction:null,vehicleId,maxHP,minAngle:v?.minAngle??5,maxAngle:v?.maxAngle??175,moveSpeed:v?v.movement*1.35:70,moveDistance:v?v.movement*3:100/0.33,nextActionAt:0,lastDelay:v?.waiting??560,poisoned:false,immobile:0,selectedWeapon:v?.normal??'shell',lastPower:null,actionTime:0,movedThisTurn:0,itemDelay:0,delayCommitted:false,outOfBounds:false};
   }
@@ -596,7 +598,8 @@ export class Game {
   itemUnavailable(id:ItemId,ai=false,slot?:number):string|null {
     const t=this.active,i=itemById(id);
     if(this.phase!=='aiming'||this.paused||this.introLocked||this.weatherObservation||(!ai&&!this.humanTurn)) return '等待自己的回合';
-    if(t.boss)return 'BOSS 不使用道具';
+    if(t.boss&&!this.huntLoadout)return 'BOSS 不使用道具';
+    if(t.boss&&id!=='double'&&id!=='boost')return 'BOSS 只能使用开局携带的道具';
     if(t.fallVelocity>0) return '坠落中不能使用';
     if(ai&&t.controller==='ai'&&positionFirstAI(this.gameVersion)){
       if(t.difficulty==='easy')return '新兵不使用道具';
@@ -1356,10 +1359,12 @@ export class Game {
   }
   private prepareHumanSupply(){
     const humans=this.tanks.filter(t=>t.controller==='human'&&!t.boss&&t.hp>0);
-    const candidates=this.config.ruleset!=='boss-hunt'||this.customHunt&&humans.length?humans:this.tanks.filter(t=>t.crew==='mimi'&&t.hp>0);
+    const legacyFallback=this.config.ruleset==='boss-hunt'&&!this.huntLoadout&&(!this.customHunt||!humans.length);
+    const candidates=legacyFallback?this.tanks.filter(t=>t.crew==='mimi'&&t.hp>0):humans;
     if(this.pendingSupply&&!candidates.some(t=>t.id===this.pendingSupply!.target)){
       this.recordBattle('supply-cancel','预定补给取消：对应人类炮手已出局或交给AI',{...this.pendingSupply});this.pendingSupply=null;
     }
+    if(this.huntLoadout&&!candidates.length)return;
     // Keep a queued recipient through the blackout; evaluate a fresh landing on their next eligible turn.
     if(this.fullHeightFireLine&&(this.fireLine||this.weatherObservation))return;
     const cooldownUntil=()=>this.lastSupplyDelivery===null?0:this.lastSupplyDelivery+supplyGapForHumans(candidates.length);
@@ -1606,7 +1611,8 @@ export class Game {
       this.aiDecision={target:this.enemy.id,fromX,goalX:t.x,weapon:weapons[0],intentionalMiss:false,skip:true,skipAt:this.elapsed+3};
       this.recordBattle('ai-safety-plan','当前射位与可达射位均没有安全有效落点，准备跳过',{target:t.id});return;
     }
-    if(level>=1){
+    const bossLoadout=t.boss&&this.huntLoadout;
+    if(level>=1&&!bossLoadout){
       const item=([this.rng()>(level===1?.77:.6)?'boost':null,this.rng()>(level===1?.88:.8)?'double':null] as const).find(id=>id&&!this.itemUnavailable(id,true)&&!blockedAIShot(shotSafety(this,{...t,[id==='boost'?'boost':'doubleShot']:true},best.weapon,best.angle,best.power,best.direction)));
       if(item)this.useItem(item,true);
     }
@@ -1615,6 +1621,16 @@ export class Game {
     this.aiDecision={target:best.target,fromX,goalX:t.x,weapon:best.weapon,intentionalMiss:intent.miss};
     this.recordBattle('ai-calibration',`${t.name}到位后校准；误瞄概率${(profile.missChance*100).toFixed(1)}%`,{target:t.id,state:t.aiCalibration,profile,decision:this.aiDecision});
     this.applyAIShot(solveAIShot(this,t,[best.weapon],targets,offset,true,intent.miss,best.target),level);
+    if(bossLoadout&&!t.doubleShot&&!t.boost){
+      // Use the final angle and power so a calibration miss does not waste a limited item.
+      const items=t.items.double>=t.items.boost?(['double','boost'] as const):(['boost','double'] as const);
+      const item=items.find(id=>{
+        if(this.itemUnavailable(id,true))return false;
+        const risk=shotSafety(this,{...t,[id==='boost'?'boost':'doubleShot']:true},this.selected);
+        return !blockedAIShot(risk)&&(risk.enemyBenefit??0)>0;
+      });
+      if(item)this.useItem(item,true);
+    }
   }
   private commitAITransfer(t:Tank,transfer:NonNullable<ReturnType<typeof planAIProtectiveTransfer>>){
     if(!this.useItem('teleport',true))return false;

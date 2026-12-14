@@ -19,6 +19,7 @@ export function mountBossHuntSetup(root:HTMLElement,setup:BossHuntSetup,competit
     <div class="hunt-setup-field-name"><strong>钢铁工厂</strong><span>三对一 · 随机战车</span></div>
     <div class="hunt-setup-timer"><label for="hunt-timer">回合限时</label><select id="hunt-timer" name="timer">${[[0,'不限时'],[30,'30 秒'],[45,'45 秒'],[60,'60 秒']].map(([value,label])=>`<option value="${value}" ${value===setup.timer?'selected':''}>${label}</option>`).join('')}</select></div>
     <p>${BOSS_HUNT_DECIDER_ACTIONS} 次行动后进入决胜时刻，仅猎队在各自回合开始时扣血。</p>
+    <p>BOSS 自带双发和威力加强各两件，不能拾取补给。只有人类猎手会收到空投。</p>
    </section>
   </div>
   <footer class="hunt-setup-footer"><button class="button button-outline" type="button" id="reroll-hunt-boss">${icon('refresh')} 换一位 BOSS</button><button class="button button-dark" id="deploy-hunt" type="submit">开始围猎 ${icon('arrow')}</button></footer>

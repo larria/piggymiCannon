@@ -41,8 +41,8 @@ export function paintEdgeReactions(c:CanvasRenderingContext2D,cues:EdgeReaction[
   if(vertical){c.moveTo(edge+(edge===0?.6:-.6),middle-5);c.lineTo(tip,middle+2);c.lineTo(edge+(edge===0?.6:-.6),middle+6);}
   else{c.moveTo(middle-5,edge+(edge===0?.6:-.6));c.lineTo(middle-1,tip);c.lineTo(middle+6,edge+(edge===0?.6:-.6));}
   c.fill();c.lineCap='round';c.lineJoin='round';c.stroke();
-  const faceScale=(h-15)/54;
-  c.save();c.beginPath();c.rect(2,2,w-4,h-15);c.clip();c.translate(w/2+(side==='left'?11:-11)*faceScale,26*faceScale);
+  const taller=cue.crew==='fox',faceScale=(h-15)/(taller?66:54);
+  c.save();c.beginPath();c.rect(2,2,w-4,h-15);c.clip();c.translate(w/2+(side==='left'?11:-11)*faceScale,(taller?40:26)*faceScale);
   c.scale((side==='left'?1:-1)*faceScale,faceScale);
   paintCrewFigure(c,cue.crew,time,'idle',{deck:0,reduced,cheerAge:cue.kind==='cheer'?cue.age:null,shockAge:cue.kind==='shock'?cue.age:null,
     healAge:cue.kind==='heal'?cue.age:null,cryAge:cue.kind==='hurt'?cue.age:null,tauntAge:cue.kind==='taunt'?cue.age:null});

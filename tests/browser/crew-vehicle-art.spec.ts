@@ -31,13 +31,13 @@ test('all thirteen battle silhouettes stay close in size at the same angle',asyn
  }
 });
 
-test('Mimi and Fox visibly lift their fists, with no pounding while falling or with reduced motion',async({page})=>{
+test('Mimi and Grandma visibly lift their fists, with no pounding while falling or with reduced motion',async({page})=>{
  await page.addScriptTag({content:await vectorReview});
  const movement=await page.evaluate(()=>{
   const {paintDefeatedCrew}=(window as any).review;
   const c=document.createElement('canvas');c.width=300;c.height=200;
   const ctx=c.getContext('2d')!;
-  const pawInk={mimi:[245,179,158],dad:[245,179,158],fox:[231,109,71]};
+  const pawInk={mimi:[245,179,158],dad:[245,179,158],fox:[233,125,145]};
   function contactInk(id:'mimi'|'dad'|'fox',t:number,reduced=false,falling=false){
    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,300,200);
    ctx.setTransform(3,0,0,3,150,100);paintDefeatedCrew(ctx,id,t,reduced,falling);
@@ -58,7 +58,7 @@ test('Mimi and Fox visibly lift their fists, with no pounding while falling or w
  }
 });
 
-test('Fox and Fish move their own tail tips while defeated, and hold still with reduced motion',async({page})=>{
+test('Grandma and Fish move their own tail tips while defeated, and hold still with reduced motion',async({page})=>{
  await page.addScriptTag({content:await vectorReview});
  const poses=await page.evaluate(()=>{
   const {paintDefeatedCrew}=(window as any).review;
@@ -67,7 +67,7 @@ test('Fox and Fish move their own tail tips while defeated, and hold still with 
   function tailHeight(id:'fox'|'fish',t:number,reduced:boolean){
    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,360,240);
    ctx.setTransform(3,0,0,3,180,120);paintDefeatedCrew(ctx,id,t,reduced,false);
-   const area=id==='fox'?{x:52,w:86,rgb:[254,224,176]}:{x:63,w:55,rgb:[239,175,80]};
+   const area=id==='fox'?{x:52,w:86,rgb:[255,232,206]}:{x:63,w:55,rgb:[239,175,80]};
    const {data}=ctx.getImageData(area.x,40,area.w,158);let count=0,ySum=0;
    for(let i=0;i<data.length;i+=4){
     const [r,g,b]=area.rgb;

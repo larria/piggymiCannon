@@ -1,6 +1,7 @@
 import type {CrewId} from './crew';
 import {paintCrewFace} from './crew-art';
 import {ink,oval,stroke} from './crew-ink';
+import {grandmaEyes,paintGrandmaCoat,paintGrandmaPaw,paintGrandmaTail} from './grandma-art';
 
 // All four poses are drawn against the same ground line, y=0. The complete
 // illustration follows the engine's defeat pose when the support caves in.
@@ -8,28 +9,24 @@ import {ink,oval,stroke} from './crew-ink';
 const fieldCloth={
  mimi:{main:'#7b8059',shade:'#535b42',seam:'#474b37',trim:'#aaa57a',badge:'#bf7854'},
  dad:{main:'#777a5e',shade:'#565b46',seam:'#484d3c',trim:'#a09b7a',badge:'#d2a368'},
- fox:{main:'#788468',shade:'#525f4d',seam:'#43513f',trim:'#a8ab83',badge:'#c99a62'},
+ fox:{main:'#7e8360',shade:'#565c44',seam:'#4b4b3c',trim:'#b4a47e',badge:'#d19776'},
 };
 const pulse=(time:number,delay:number)=>{
  const t=(time+1-delay)%1;
  return t<.32?Math.sin(Math.PI*t/.32)**1.4:0;
 };
 function paw(c:CanvasRenderingContext2D,id:CrewId,x:number,y:number,tilt:number){
- const fox=id==='fox';
  c.save();c.translate(x,y);c.rotate(tilt);
- ink(c,'M-5 1q-1-5 3-6 5-1 7 2l1 3q-1 4-5 4h-3q-3 0-3-3Z',fox?'#e76d47':'#f5b39e',fox?'#89382d':'#884f42',1.2);
- ink(c,'M-2-2q1-1 3 0m0 0 2 1','none',fox?'#a64834':'#bf7567',.85);
- oval(c,-2,-2,1.7,.67,fox?'#ffa275':'#ffdcc2');c.restore();
+ if(id==='fox'){paintGrandmaPaw(c);c.restore();return;}
+ ink(c,'M-5 1q-1-5 3-6 5-1 7 2l1 3q-1 4-5 4h-3q-3 0-3-3Z','#f5b39e','#884f42',1.2);
+ ink(c,'M-2-2q1-1 3 0m0 0 2 1','none','#bf7567',.85);
+ oval(c,-2,-2,1.7,.67,'#ffdcc2');c.restore();
 }
 type LandCrew=Exclude<CrewId,'fish'>;
 function tail(c:CanvasRenderingContext2D,id:LandCrew,angle:number){
+ if(id==='fox'){paintGrandmaTail(c,angle);return;}
  c.save();c.translate(-15,-13);
- if(id==='fox'){
-  c.scale(.80,.9);c.rotate(angle);
-  ink(c,'M-1 3Q-9 3-16-2Q-23-7-24-15Q-23-20-17-18Q-12-17-9-12Q-6-7 3-3Z','#e25b3e','#8d3c31',1.4);
-  ink(c,'M-24-15Q-23-20-17-18q4 1 6 4l-4-1 1 4-5-1 1 4q-5-2-6-7Z','#fee0b0');
-  ink(c,'M-22-11q4 8 13 10','none','#bc4b39',1.15);
- }else ink(c,'M1 1q-9 0-9-5 0-3 3-3 3 .5 2 3','none','#a96352',1.5);
+ ink(c,'M1 1q-9 0-9-5 0-3 3-3 3 .5 2 3','none','#a96352',1.5);
  c.restore();
 }
 function boot(c:CanvasRenderingContext2D,id:LandCrew,far:boolean){
@@ -52,7 +49,7 @@ function coat(c:CanvasRenderingContext2D,id:LandCrew,bob:number){
  oval(c,-9,-6,.85,.8,'#d7b47b',o.seam,.48);c.restore();
 }
 function sleeve(c:CanvasRenderingContext2D,id:LandCrew,far:boolean,lift:number,bob:number){
- const o=fieldCloth[id],x=far?23:13+lift*2,y=far?-6-lift*5:-3-lift*10;
+ const o=fieldCloth[id],x=far?23:13+lift*2,y=far?-6-lift*5:-3-lift*10-(id==='fox'?1:0);
  c.save();
  const arm=(p:CanvasRenderingContext2D)=>{p.moveTo(far?13:4,far?-11+bob:-5+bob);p.quadraticCurveTo(x-5,far?y+1:-2,x,y);};
  stroke(c,o.seam,6.2,arm);stroke(c,far?o.shade:o.main,4.1,arm);
@@ -61,7 +58,7 @@ function sleeve(c:CanvasRenderingContext2D,id:LandCrew,far:boolean,lift:number,b
  paw(c,id,0,0,far?.23:-.24-lift*.28);c.restore();
 }
 function floorTears(c:CanvasRenderingContext2D,id:CrewId,x:number,y:number,angle:number,scale:number,time:number,reduced:boolean,falling:boolean){
- const eyes=id==='fish'?[[-3,-.15],[16,-.65]]:[[-4,.2],[15,-.5]];
+ const eyes=id==='fox'?grandmaEyes:id==='fish'?[[-3,-.15],[16,-.65]]:[[-4,.2],[15,-.5]];
  const sin=Math.sin(angle)*scale,cos=Math.cos(angle)*scale;
  if(!falling)oval(c,x+4,-.2,9,1.25,'#a9d4dba8');
  for(let i=0;i<eyes.length;i++){
@@ -81,7 +78,7 @@ function tapMarks(c:CanvasRenderingContext2D,x:number,age:number){
 const poseLayout={
  mimi:{x:7,y:-16.5,angle:.27,head:.74},
  dad:{x:6,y:-17.2,angle:.24,head:.70},
- fox:{x:6,y:-15.7,angle:.23,head:.69},
+ fox:{x:6,y:-16.45,angle:.19,head:.64},
  fish:{x:5,y:-15.95,angle:.20,head:.80},
 } satisfies Record<CrewId,{x:number;y:number;angle:number;head:number}>;
 export function paintDefeatedCrew(c:CanvasRenderingContext2D,id:CrewId,time:number,reduced:boolean,falling:boolean){
@@ -96,7 +93,7 @@ export function paintDefeatedCrew(c:CanvasRenderingContext2D,id:CrewId,time:numb
  const flick=reduced?0:Math.sin(time*(id==='fox'?10:13));
  if(id!=='fish'){
   tail(c,id,.13+flick*.35);
-  boot(c,id,true);boot(c,id,false);coat(c,id,bob);sleeve(c,id,true,lift(.46),bob);
+  boot(c,id,true);boot(c,id,false);if(id==='fox')paintGrandmaCoat(c,bob);else coat(c,id,bob);sleeve(c,id,true,lift(.46),bob);
  }
  c.save();c.translate(p.x,headY);c.rotate(headAngle);c.scale(p.head,p.head);
  paintCrewFace(c,id,{look:.5,closed:true,upset:true,open:.42,ear:sob*.065,serious:false,cry:true,pant:null,stunned:false,rage:false,startled:false},id==='fish'?{tailAngle:-.1+flick*.41}:undefined);

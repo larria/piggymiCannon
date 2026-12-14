@@ -50,7 +50,7 @@ import {DashboardView} from './dashboard';
 import {guideMarkup} from './guide';
 import {isRedHealth,isRaging} from './health';
 import {TURN_ITEMS} from './catalog';
-import {CREW,crewAvatar,defaultSlots,normalizeSlots,teamFlag,flagIcon,nameMarkup} from './crew';
+import {CREW,crewAvatar,crewDisplayName,defaultSlots,normalizeSlots,teamFlag,flagIcon,nameMarkup} from './crew';
 import {setupMarkup,mountSetup} from './setup';
 import {relativeAimForVector} from './aim';
 import {itemIcon} from './item-art';
@@ -207,7 +207,7 @@ function paintMapChoices(){
   });
 }
 
-function colorNames(message:string){let text=message.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');for(const t of [...game.tanks].sort((a,b)=>b.name.length-a.name.length))text=text.replaceAll(t.name,nameMarkup(t.name,t.team));return text;}
+function colorNames(message:string){let text=message.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');for(const t of [...game.tanks].sort((a,b)=>b.name.length-a.name.length))text=text.replaceAll(t.name,nameMarkup(crewDisplayName(t),t.team));return text;}
 function persistSettings() {save('piggy-settings',{config:standardSetup??localBattle?.config??replayReturn?.config??config,soundEnabled:audio.soundEnabled,musicEnabled:audio.musicEnabled,volume:audio.volume,balanceVersion:2,audioVersion:2,slotVersion:1,timerPreferenceVersion:TIMER_PREFERENCE_VERSION});}
 function setBattlePreference(key:'selfDamage'|'friendlyFire'|'fallDamage'|'powerAssist'|'tankBlocking'|'allowDragon',value:boolean){
   config[key]=value;
@@ -323,7 +323,7 @@ function updateUI() {
   $('#difficulty-label').textContent=`${game.tanks.length} 名炮手 · ${new Set(game.tanks.map(t=>t.team)).size} 面队旗`;
   const hudSignature=game.tanks.map(t=>`${t.id}:${t.crew}:${t.boss??false}:${t.vehicleId}:${t.controller}:${t.difficulty}:${t.team}:${displayMedal(t)}:${displayTitle(t)}`).join('|');
   if(hudSignature!==lastHud){
-    $('.scoreboard').innerHTML=game.tanks.map(tank=>`<div class="player-hud team-${tank.team}${tank.boss?' boss-hud':''}" data-hud="${tank.id}" data-slot-id="${tank.slot}" style="--flag-ink:${teamFlag(tank.team).color};--flag-paper:${teamFlag(tank.team).paper}"><span class="avatar"><button class="portrait-button" data-portrait="${tank.id}" aria-label="定位${tank.name}；长按查看大头像">${crewAvatar(tank.crew,import.meta.env.BASE_URL)}</button>${medalSvg(displayMedal(tank))}</span><div class="player-info"><div class="player-name">${flagIcon(tank.team)}<span class="player-name-text">${nameMarkup(tank.name,tank.team)}${titleMarkup(displayTitle(tank))}</span><span class="player-role" id="role-${tank.id}">${tank.boss?`${icon('boss-hunt')} ${tank.controller==='human'?'人类 BOSS':'BOSS'}`:tank.controller==='human'?'人类':DIFFICULTIES.find(d=>d.id===tank.difficulty)!.name+' AI'}</span></div><div class="health-line"><div class="health-track"><span id="hp-bar-${tank.id}"></span></div><span class="hp-value" id="hp-${tank.id}"></span></div><div class="status-line" id="status-${tank.id}"></div></div><span class="hud-vehicle" title="${tank.vehicleId?vehicleById(tank.vehicleId).name:''}">${tank.vehicleId?vehicleIcon(vehicleById(tank.vehicleId)):''}</span></div>`).join('');lastHud=hudSignature;
+    $('.scoreboard').innerHTML=game.tanks.map(tank=>`<div class="player-hud team-${tank.team}${tank.boss?' boss-hud':''}" data-hud="${tank.id}" data-slot-id="${tank.slot}" style="--flag-ink:${teamFlag(tank.team).color};--flag-paper:${teamFlag(tank.team).paper}"><span class="avatar"><button class="portrait-button" data-portrait="${tank.id}" aria-label="定位${crewDisplayName(tank)}；长按查看大头像">${crewAvatar(tank.crew,import.meta.env.BASE_URL)}</button>${medalSvg(displayMedal(tank))}</span><div class="player-info"><div class="player-name">${flagIcon(tank.team)}<span class="player-name-text">${nameMarkup(crewDisplayName(tank),tank.team)}${titleMarkup(displayTitle(tank))}</span><span class="player-role" id="role-${tank.id}">${tank.boss?`${icon('boss-hunt')} ${tank.controller==='human'?'人类 BOSS':'BOSS'}`:tank.controller==='human'?'人类':DIFFICULTIES.find(d=>d.id===tank.difficulty)!.name+' AI'}</span></div><div class="health-line"><div class="health-track"><span id="hp-bar-${tank.id}"></span></div><span class="hp-value" id="hp-${tank.id}"></span></div><div class="status-line" id="status-${tank.id}"></div></div><span class="hud-vehicle" title="${tank.vehicleId?vehicleById(tank.vehicleId).name:''}">${tank.vehicleId?vehicleIcon(vehicleById(tank.vehicleId)):''}</span></div>`).join('');lastHud=hudSignature;
   }
   game.tanks.forEach((tank,i)=>{
     $(`#hp-${i}`).innerHTML=`${tank.hp} <small>/ ${tank.maxHP}</small>`;
@@ -332,7 +332,7 @@ function updateUI() {
     const impactMood=tank.reaction?.kind==='direct'?tank.boss&&!tank.reaction.bullseye&&!tank.reaction.bossHit?'擦伤':'哭泣':tank.reaction?.kind==='graze'?'擦伤':tank.reaction?.kind==='fall'?'摔伤':'';
     const status=[tank.poisoned?'中毒':isRaging(tank)?'发怒 +50%':isRedHealth(tank)?'喘气中':'',tank.immobile?'禁移动':'',tank.doubleShot?'双发装填':'',tank.boost?'威力加强':'',tank.frozen?'冻结':'',tank.shield?`护盾 ${tank.shield}`:'',impactMood,tank.vehicleId?vehicleById(tank.vehicleId).name:''].filter(Boolean).join(' · ');
     $(`#status-${i}`).textContent=status;
-    const portrait=$<HTMLButtonElement>(`[data-hud="${i}"] .portrait-button`);portrait.dataset.helpName=tank.name;portrait.dataset.helpColor=teamFlag(tank.team).color;portrait.dataset.helpDescription=`${status} · 生命 ${tank.hp}/${tank.maxHP}`;
+    const portrait=$<HTMLButtonElement>(`[data-hud="${i}"] .portrait-button`);portrait.dataset.helpName=crewDisplayName(tank);portrait.dataset.helpColor=teamFlag(tank.team).color;portrait.dataset.helpDescription=`${status} · 生命 ${tank.hp}/${tank.maxHP}`;
   });
   $('.dashboard').style.setProperty('--actor-paper',teamFlag(t.team).paper);
   $('.dashboard').style.setProperty('--actor-color',teamFlag(t.team).color);
@@ -577,8 +577,8 @@ function showDialog(type:string) {
   if(type==='hunt-setup')dialog.setAttribute('aria-labelledby','hunt-setup-heading');else dialog.removeAttribute('aria-labelledby');
   dialog.classList.toggle('settings-dialog',type==='settings');
   if(type.startsWith('portrait:')) {
-    const id=Number(type.split(':')[1]),crew=game.tanks[id].crew,name=game.tanks[id].name,team=game.tanks[id].team;
-    const sayings=crew==='fox'?['尾巴翘翘，准头好好！','摸摸狐狸耳朵，听听风。','阿狸把星星装进炮弹了。']:crew==='fish'?['咕噜咕噜，轮到小黄鱼！','摆摆尾巴，借一阵风。','泡泡飞过的地方，也藏着好准头。']:crew==='mimi'?['今天也要可可爱爱地开炮！','摸摸猪头，准头 +1！','这发炮弹，带一点甜。','先听听风，再认真瞄准。']:['别怕，大猪头也会打歪。','装甲厚一点，心软一点。','哼哼，轮到大猪头了！','不着急，咱们慢慢瞄。'];
+    const id=Number(type.split(':')[1]),crew=game.tanks[id].crew,name=crewDisplayName(game.tanks[id]),team=game.tanks[id].team;
+    const sayings=crew==='fox'?['先听听风，咱们再开炮。','这簇卷毛，从来不肯听话。','别急，外婆给你瞄一发。']:crew==='fish'?['咕噜咕噜，轮到小黄鱼！','摆摆尾巴，借一阵风。','泡泡飞过的地方，也藏着好准头。']:crew==='mimi'?['今天也要可可爱爱地开炮！','摸摸猪头，准头 +1！','这发炮弹，带一点甜。','先听听风，再认真瞄准。']:['别怕，大猪头也会打歪。','装甲厚一点，心软一点。','哼哼，轮到大猪头了！','不着急，咱们慢慢瞄。'];
     content.innerHTML=`<div class="portrait-view"><span class="eyebrow">认识一下，你的炮手</span><h2>${nameMarkup(name,team)}</h2>${titleMarkup(displayTitle(game.tanks[id]),'equipped-title portrait-title')}<button id="portrait-art" class="portrait-art" aria-label="戳戳${name}">${crewAvatar(crew,import.meta.env.BASE_URL)}${medalSvg(displayMedal(game.tanks[id]))}<span class="portrait-touch-hint">轻轻戳一下</span></button><p id="portrait-saying" class="portrait-saying">${colorNames(sayings[0])}</p><button class="button button-dark dialog-primary" data-action="close">带着好心情，回战场 ${icon('arrow')}</button></div>`;
     let taps=0;
     $('#portrait-art').addEventListener('click',()=>{

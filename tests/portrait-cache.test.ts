@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';
 import {PORTRAIT_ASSETS} from '../src/portrait-assets';import {checkedPNG} from '../src/portrait-cache';import {crewAvatar,CREW_ORDER} from '../src/crew';
-test('portrait hashes, lengths, dimensions and Workbox revisions match all four supplied full PNGs',async()=>{
+test('portrait hashes, lengths, dimensions and Workbox revisions match all four game PNGs',async()=>{
  for(const id of CREW_ORDER){const spec=PORTRAIT_ASSETS[id],bytes=readFileSync('public/'+spec.file);assert.equal(createHash('md5').update(bytes).digest('hex'),spec.revision);assert.equal(createHash('sha256').update(bytes).digest('hex'),spec.sha256);assert.deepEqual(await checkedPNG(new Response(bytes),spec),new Uint8Array(bytes));}
 });
 test('corrupt, truncated, wrong-sized and wrong-content cached 200 responses fail before decoding or display',async()=>{
